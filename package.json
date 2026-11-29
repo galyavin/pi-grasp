@@ -1,0 +1,93 @@
+{
+	"name": "pi-grasp",
+	"version": "0.2.0",
+	"description": "Pi extension for web and GitHub search plus reusable local document research",
+	"keywords": [
+		"pi-package",
+		"pi-extension",
+		"search"
+	],
+	"type": "module",
+	"pi": {
+		"extensions": [
+			"./extensions/index.js"
+		]
+	},
+	"files": [
+		"extensions/",
+		"dist/core/",
+		"src/",
+		"tsconfig.json",
+		"npm-shrinkwrap.json",
+		"README.md",
+		"CHANGELOG.md",
+		"docs/",
+		"LICENSE",
+		"python/",
+		"native/",
+		"runtime-fixtures/",
+		"NOTICE",
+		"scripts/*.mjs",
+		"!scripts/smoke-*.mjs"
+	],
+	"scripts": {
+		"build": "node scripts/sync-core.mjs",
+		"check": "tsc --noEmit -p tsconfig.json && node scripts/sync-core.mjs --check",
+		"check:core": "node scripts/sync-core.mjs --check",
+		"install:chromium": "node scripts/install-chromium.mjs",
+		"prepack": "node scripts/sync-core.mjs --prepack",
+		"test": "vitest run --config vitest.config.ts && node scripts/test-node.mjs",
+		"test:packed": "node scripts/smoke-packed.mjs",
+		"install:documents": "node scripts/install-documents.mjs",
+		"runtime:status": "node scripts/runtimes.mjs status",
+		"runtime:check": "node scripts/runtimes.mjs check",
+		"runtime:restore": "node scripts/runtimes.mjs restore",
+		"runtime:clean": "node scripts/runtimes.mjs clean",
+		"test:lifecycle": "node scripts/smoke-lifecycle.mjs"
+	},
+	"dependencies": {
+		"@mozilla/readability": "0.6.0",
+		"cheerio": "1.2.0",
+		"fast-xml-parser": "5.7.3",
+		"linkedom": "0.18.12",
+		"playwright": "1.62.1"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "^1.1.0",
+		"typebox": "1.3.27"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-ai": "1.6.0",
+		"@earendil-works/pi-coding-agent": "1.6.0",
+		"@types/node": "24.10.1",
+		"typebox": "1.3.27",
+		"typescript": "5.9.3",
+		"vitest": "4.1.11"
+	},
+	"engines": {
+		"node": ">=22.19.0"
+	},
+	"license": "MIT",
+	"author": "Rustem Galyavin",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/galyavin/pi-grasp.git"
+	},
+	"homepage": "https://github.com/galyavin/pi-grasp#readme",
+	"bugs": "https://github.com/galyavin/pi-grasp/issues",
+	"exports": {
+		"./host": {
+			"types": "./dist/core/host.d.ts",
+			"import": "./dist/core/host.js"
+		},
+		"./runtime": {
+			"types": "./dist/core/runtime-paths.d.ts",
+			"import": "./dist/core/runtime-paths.js"
+		},
+		"./renderer": {
+			"types": "./dist/core/web-runtime.d.ts",
+			"import": "./dist/core/web-runtime.js"
+		},
+		"./package.json": "./package.json"
+	}
+}

@@ -1,0 +1,62 @@
+# Third-party notices
+
+pi-grasp is released under the MIT License in LICENSE. Some portions adapt mechanisms from the MIT-licensed projects below; their notices are retained here word for word, as their licenses require. The optional PDF worker's dependency notices are in python/NOTICE.md, and the Windows helper's Go license is in native/windows-owner/GO-LICENSE.txt.
+
+## Hound / master-fetch
+
+Source: https://github.com/dondai1234/master-fetch (86d1b1329c0eed6133f29e3effe6a40a29f9dcdc). Sitemap discovery, heading-aware BM25, query-focused traversal, challenge recovery and page metadata informed `src/relevance.ts`, `src/documents.ts`, `src/web-crawl.ts`, `src/html-content.ts`, `src/page-metadata.ts`, and `src/sitemaps.ts`. Figure discovery and browser screenshots also informed `src/media.ts`, `src/web-runtime.ts` and `src/web-visual.ts`. Boundary, entity association and ownership logic was reimplemented for this runtime.
+
+MIT License
+
+Copyright (c) 2026 Bishesh Bhandari
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## pi-web-access
+
+Source: https://github.com/nicobailon/pi-web-access (c648b622ff2abd7f1038e3ad77e76e3f9fb08ccc). Main-content extraction, structured GitHub repository/file reading, multimodal result delivery, query/provider controls and native provider filter mappings informed `src/html-content.ts`, `src/github-read.ts`, `src/github-files.ts`, and `src/web.ts`. Declared API/documentation link parsing adapts `declared-web-links.ts` into `src/declared-links.ts`; body lookup informed the snapshot-based literal matching in `src/documents.ts`. Direct image delivery informed `src/web-visual.ts`; encoded inspection is implemented locally without importing an image decoder or resizer.
+
+MIT License
+
+Copyright (c) 2025 Nico Bailon
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+## Runtime dependencies
+
+Mozilla Readability is Apache-2.0; linkedom is ISC. Their source and license notices are distributed with the corresponding npm packages. Other dependency notices remain in their respective installed packages.
+
+The bundled Windows owner executable includes the Go runtime and standard library.
+See [the Go license](native/windows-owner/GO-LICENSE.txt).

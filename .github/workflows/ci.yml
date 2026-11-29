@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      # Browser and PDF tests need the optional runtimes; Linux also needs their system libraries.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1 libglib2.0-0 libxcb1
+          npx playwright install-deps chromium
+      - run: npm run install:chromium
+      - run: npm run install:documents
+      - run: npm run check
+      - run: npm test
+      - run: python3 -B test/document-worker-input.test.py
+      # Installs the packed archive into a temporary profile with the pinned Pi and loads it there, then repeats with the newest Pi.
+      - run: npm run test:packed
+      - run: npm run test:packed -- --pi "$(npm view @earendil-works/pi-coding-agent version)"
