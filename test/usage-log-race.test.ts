@@ -109,7 +109,8 @@ describe("usage log races and owner checks", () => {
 		expect(fds()).toBe(before);
 	});
 
-	it("R8 triple swap: link for the open, real for the second directory check, link again for the re-stat", () => {
+	// Only macOS refuses a link in any path component at open (O_NOFOLLOW_ANY). Elsewhere this swap is the documented residue in src/usage-log.ts.
+	it.skipIf(process.platform !== "darwin")("R8 triple swap: link for the open, real for the second directory check, link again for the re-stat", () => {
 		const { home, file } = layout(), target = outside(), log = bind(file);
 		log.append(RECORD);
 		const logs = join(home, "logs"), real = join(home, "logs.real");
