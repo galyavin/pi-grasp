@@ -143,6 +143,10 @@ Search variants may broaden discovery. Verify against the original entities, tim
 - [Development](docs/development.md), [native builds](native/README.md) and [source provenance](docs/provenance.md).
 - [CHANGELOG](CHANGELOG.md).
 
+## Author
+
+Rustem Galyavin · [galyavin.com](https://galyavin.com)
+
 ## License
 
 MIT. See [LICENSE](LICENSE); adapted third-party portions are listed in [NOTICE](NOTICE).
