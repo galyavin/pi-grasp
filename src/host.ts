@@ -20,9 +20,19 @@ import { bundledNativeHelper } from "./windows-owner.js";
 import { defaultDocumentStore } from "./document-store-paths.js";
 import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { usageLogFor } from "./usage-log.js";
-import type { WebToolOptions } from "./web.js";
+import type { PaidBackendName, WebToolOptions } from "./web.js";
 import type { XConfiguration } from "./x-source.js";
 import { createResearchLoader, useLazyResearchTools, type ResearchToolLoading } from "./tool-loading.js";
+
+/** Plain Pi reads each provider's key from this environment variable; hosts with a configuration never do. */
+const PROVIDER_ENV = {
+	exa: "EXA_API_KEY",
+	tavily: "TAVILY_API_KEY",
+	brave: "BRAVE_API_KEY",
+	parallel: "PARALLEL_API_KEY",
+	diffbot: "DIFFBOT_API_TOKEN",
+	brightdata: "BRIGHTDATA_API_KEY",
+} satisfies Record<PaidBackendName, string>;
 
 export interface ResearchConfiguration {
 	/** SDK hosts remain eager by default; lazy loading requires Pi 1.6+. */
@@ -93,14 +103,7 @@ function registerTools(
 			}
 		: undefined;
 	const environmentCredentials: NonNullable<WebToolOptions["credentials"]> = {};
-	for (const [provider, env] of [
-		["exa", "EXA_API_KEY"],
-		["tavily", "TAVILY_API_KEY"],
-		["brave", "BRAVE_API_KEY"],
-		["parallel", "PARALLEL_API_KEY"],
-		["diffbot", "DIFFBOT_API_TOKEN"],
-		["brightdata", "BRIGHTDATA_API_KEY"],
-	] as const) {
+	for (const [provider, env] of Object.entries(PROVIDER_ENV) as Array<[PaidBackendName, string]>) {
 		if (!bound && process.env[env]) environmentCredentials[provider] = () => process.env[env];
 	}
 	const searchOptions = config

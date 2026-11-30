@@ -13,7 +13,7 @@ interface ParsedSearchResult {
     snippet: string;
 }
 declare const PAID_ORDER: readonly ["exa", "tavily", "brave", "parallel", "diffbot", "brightdata"];
-type PaidBackendName = (typeof PAID_ORDER)[number];
+export type PaidBackendName = (typeof PAID_ORDER)[number];
 /** Every search or read backend this package can use. Nothing the model sees may name one; the guard test reads this list. */
 export declare const SEARCH_BACKEND_NAMES: readonly ["exa", "tavily", "brave", "parallel", "diffbot", "brightdata", "duckduckgo"];
 export interface WebSearchResult extends ParsedSearchResult {
@@ -40,27 +40,21 @@ export interface WebSearchResult extends ParsedSearchResult {
 }
 export interface WebToolOptions {
     x?: XConfiguration;
-    /** Explicit host mode: no ambient credential discovery. Resolvers are synchronous and host-owned. */
-    credentials?: Partial<Record<"exa" | "brave" | "tavily" | "parallel" | "diffbot" | "brightdata", () => string | undefined>>;
+    /** The only key source: no ambient credential discovery. Resolvers are synchronous, host-owned and read per call. */
+    credentials?: Partial<Record<PaidBackendName, () => string | undefined>>;
     allowDuckDuckGo?: boolean;
     /** Host-only JSONL of backend requests and per-call summaries; absent means no log. Never model-visible. */
     usageLog?: string;
     /** Host callback: `null` when usage records are being written, else a one-line operator note. Never model-visible. */
     onUsageNotice?: (note: string | null) => void;
     exaContentsEndpoint?: string;
-    braveApiKey?: string;
     braveEndpoint?: string;
-    tavilyApiKey?: string;
     tavilyEndpoint?: string;
-    exaApiKey?: string;
     exaEndpoint?: string;
-    parallelApiKey?: string;
     parallelEndpoint?: string;
-    diffbotApiKey?: string;
     diffbotEndpoint?: string;
-    brightdataApiKey?: string;
     brightdataEndpoint?: string;
-    /** The Bright Data SERP zone. Without one that backend holds no admitted credential. Direct mode falls back to BRIGHTDATA_SERP_ZONE. */
+    /** The Bright Data SERP zone. Without one that backend holds no admitted credential. */
     brightdataZone?: string;
     duckduckgoEndpoint?: string;
 }
@@ -124,7 +118,7 @@ type ProbeOptions = {
  * failure (5xx, 429 without a quota signal, timeout, network) is retried once. Sends one query per backend and
  * returns names, states and fixed causes only. `probe.fetch` replaces the provider transport (tests).
  */
-export declare function probeSearchReadiness(options?: WebToolOptions, probe?: ProbeOptions): Promise<SearchReadiness>;
+export declare function probeSearchReadiness(options: WebToolOptions & Required<Pick<WebToolOptions, "credentials">>, probe?: ProbeOptions): Promise<SearchReadiness>;
 export declare function createWebSearchTool(options?: WebToolOptions, store?: DocumentStore): import("@earendil-works/pi-coding-agent").ToolDefinition<Type.TObject<{
     query: Type.TOptional<Type.TString>;
     queries: Type.TOptional<Type.TArray<Type.TString>>;
@@ -142,7 +136,7 @@ export declare function createWebSearchTool(options?: WebToolOptions, store?: Do
     limit: Type.TOptional<Type.TInteger>;
 }>, unknown, any> & import("@earendil-works/pi-coding-agent").ToolDefinition<any, any, any>;
 export type PdfExtractor = Pick<DocumentWorker, "extract">;
-export declare function createWebReadTool(renderer?: RenderedAcquirer, fetchImpl?: FetchByUrl, store?: DocumentStore, pdf?: PdfExtractor, githubRead?: ((url: string, signal?: AbortSignal) => Promise<GitHubDocument | undefined>) | undefined, options?: Pick<WebToolOptions, "exaApiKey" | "credentials" | "exaContentsEndpoint" | "x" | "usageLog">, library?: Pick<DocumentLibrary, "read">): import("@earendil-works/pi-coding-agent").ToolDefinition<Type.TObject<{
+export declare function createWebReadTool(renderer?: RenderedAcquirer, fetchImpl?: FetchByUrl, store?: DocumentStore, pdf?: PdfExtractor, githubRead?: ((url: string, signal?: AbortSignal) => Promise<GitHubDocument | undefined>) | undefined, options?: Pick<WebToolOptions, "credentials" | "exaContentsEndpoint" | "x" | "usageLog">, library?: Pick<DocumentLibrary, "read">): import("@earendil-works/pi-coding-agent").ToolDefinition<Type.TObject<{
     url: Type.TOptional<Type.TString>;
     source_id: Type.TOptional<Type.TString>;
     anchor: Type.TOptional<Type.TObject<{

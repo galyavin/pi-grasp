@@ -109,12 +109,7 @@ for (const installation of piInstallations) {
 						pathToFileURL(join(packageRoot, "dist", "core", "github.js")).href
 					);
 					const canonical = {
-						web_search: coreWeb.createWebSearchTool({
-							exaApiKey: "",
-							tavilyApiKey: "",
-							braveApiKey: "",
-							parallelApiKey: "",
-						}),
+						web_search: coreWeb.createWebSearchTool(),
 						web_read: coreWeb.createWebReadTool(),
 						github_search: new coreGithub.GitHubSearchRuntime().createTool(),
 					};

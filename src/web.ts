@@ -131,7 +131,7 @@ interface ParsedSearchResult {
 }
 
 const PAID_ORDER = ["exa", "tavily", "brave", "parallel", "diffbot", "brightdata"] as const;
-type PaidBackendName = (typeof PAID_ORDER)[number];
+export type PaidBackendName = (typeof PAID_ORDER)[number];
 /** Every search or read backend this package can use. Nothing the model sees may name one; the guard test reads this list. */
 export const SEARCH_BACKEND_NAMES = [...PAID_ORDER, "duckduckgo"] as const;
 
@@ -174,27 +174,21 @@ function afterDate(freshness: NonNullable<SearchFilters["freshness"]>): string {
 
 export interface WebToolOptions {
 	x?: XConfiguration;
-	/** Explicit host mode: no ambient credential discovery. Resolvers are synchronous and host-owned. */
-	credentials?: Partial<Record<"exa" | "brave" | "tavily" | "parallel" | "diffbot" | "brightdata", () => string | undefined>>;
+	/** The only key source: no ambient credential discovery. Resolvers are synchronous, host-owned and read per call. */
+	credentials?: Partial<Record<PaidBackendName, () => string | undefined>>;
 	allowDuckDuckGo?: boolean;
 	/** Host-only JSONL of backend requests and per-call summaries; absent means no log. Never model-visible. */
 	usageLog?: string;
 	/** Host callback: `null` when usage records are being written, else a one-line operator note. Never model-visible. */
 	onUsageNotice?: (note: string | null) => void;
 	exaContentsEndpoint?: string;
-	braveApiKey?: string;
 	braveEndpoint?: string;
-	tavilyApiKey?: string;
 	tavilyEndpoint?: string;
-	exaApiKey?: string;
 	exaEndpoint?: string;
-	parallelApiKey?: string;
 	parallelEndpoint?: string;
-	diffbotApiKey?: string;
 	diffbotEndpoint?: string;
-	brightdataApiKey?: string;
 	brightdataEndpoint?: string;
-	/** The Bright Data SERP zone. Without one that backend holds no admitted credential. Direct mode falls back to BRIGHTDATA_SERP_ZONE. */
+	/** The Bright Data SERP zone. Without one that backend holds no admitted credential. */
 	brightdataZone?: string;
 	duckduckgoEndpoint?: string;
 }
@@ -971,26 +965,25 @@ interface SearchConfiguration {
 
 /**
  * Resolve one call's adapter and credential snapshot. Host resolvers are read
- * per call; direct key/environment options are captured at tool construction.
+ * per call, never at tool construction.
  */
 function resolveSearchConfiguration(
 	options: WebToolOptions,
 	resolveCredentials = true,
 ): SearchConfiguration {
-	const key = (name: PaidBackendName, supplied: string | undefined, env: string) => {
-		if (!options.credentials) return supplied ?? process.env[env];
+	const key = (name: PaidBackendName) => {
 		if (!resolveCredentials) return undefined;
 		try {
-			return admittedPublicToken(options.credentials[name]?.());
+			return admittedPublicToken(options.credentials?.[name]?.());
 		} catch { return undefined; } // Failure belongs to this provider lane, not its admitted peers.
 	};
-	const exaKey = key("exa", options.exaApiKey, "EXA_API_KEY");
-	const tavilyKey = key("tavily", options.tavilyApiKey, "TAVILY_API_KEY");
-	const braveKey = key("brave", options.braveApiKey, "BRAVE_API_KEY");
-	const parallelKey = key("parallel", options.parallelApiKey, "PARALLEL_API_KEY");
-	const diffbotKey = key("diffbot", options.diffbotApiKey, "DIFFBOT_API_TOKEN");
-	const brightdataKey = key("brightdata", options.brightdataApiKey, "BRIGHTDATA_API_KEY");
-	const zoneText = (options.brightdataZone ?? (options.credentials ? undefined : process.env.BRIGHTDATA_SERP_ZONE))?.trim();
+	const exaKey = key("exa");
+	const tavilyKey = key("tavily");
+	const braveKey = key("brave");
+	const parallelKey = key("parallel");
+	const diffbotKey = key("diffbot");
+	const brightdataKey = key("brightdata");
+	const zoneText = options.brightdataZone?.trim();
 	const brightdataZone = zoneText && zoneText.length <= 128 && !/[\0-\x1f\x7f]/.test(zoneText) ? zoneText : undefined;
 	const paidBackends: SearchBackend[] = [];
 	if (exaKey || options.credentials?.exa)
@@ -1136,7 +1129,7 @@ function providerBlockCause(
 export function describeSearchBackends(
 	options: WebToolOptions = {},
 ): Array<{ name: string; keyed: boolean }> {
-	const { paidBackends, duckduckgo } = resolveSearchConfiguration(options, !options.credentials);
+	const { paidBackends, duckduckgo } = resolveSearchConfiguration(options, false);
 	return [...paidBackends, ...(options.allowDuckDuckGo === false ? [] : [duckduckgo])].map((backend) => ({
 		name: backend.name,
 		keyed: backend.name !== "duckduckgo",
@@ -1205,7 +1198,7 @@ async function probeBackend(backend: SearchBackend, probe: ProbeOptions): Promis
  * returns names, states and fixed causes only. `probe.fetch` replaces the provider transport (tests).
  */
 export async function probeSearchReadiness(
-	options: WebToolOptions = {},
+	options: WebToolOptions & Required<Pick<WebToolOptions, "credentials">>,
 	probe: ProbeOptions = {},
 ): Promise<SearchReadiness> {
 	const configuration = resolveSearchConfiguration(options);
@@ -1253,7 +1246,7 @@ function publicResult(result: WebSearchResult) {
 
 export function createWebSearchTool(options: WebToolOptions = {}, store?: DocumentStore) {
 	options = { ...options, x: options.x && { ...options.x } };
-	let configuration = resolveSearchConfiguration(options, !options.credentials);
+	let configuration = resolveSearchConfiguration(options, false);
 	/** One entry per current paid credential. Rotation replaces the entry, observations update it in place. */
 	const health = new Map<PaidBackendName, ProviderEntry>();
 	const rechecking = new Set<PaidBackendName>();
@@ -1267,7 +1260,7 @@ export function createWebSearchTool(options: WebToolOptions = {}, store?: Docume
 		execute: async (toolCallId, input, signal, _onUpdate, context) => {
 			signal?.throwIfAborted();
 			const callStarted = Date.now();
-			const refreshed = options.credentials ? resolveSearchConfiguration(options) : configuration;
+			const refreshed = resolveSearchConfiguration(options);
 			for (const name of PAID_ORDER) {
 				if (!refreshed.credentialed.has(name)) health.delete(name);
 				else if (!health.has(name) || refreshed.identities.get(name) !== configuration.identities.get(name)) health.set(name, {});
@@ -2086,7 +2079,7 @@ export function createWebReadTool(
 	store = new DocumentStore(),
 	pdf?: PdfExtractor,
 	githubRead: ((url: string, signal?: AbortSignal) => Promise<GitHubDocument | undefined>) | undefined = fetchImpl ? createGitHubReader(fetchImpl) : undefined,
-	options: Pick<WebToolOptions, "exaApiKey" | "credentials" | "exaContentsEndpoint" | "x" | "usageLog"> = {},
+	options: Pick<WebToolOptions, "credentials" | "exaContentsEndpoint" | "x" | "usageLog"> = {},
 	library?: Pick<DocumentLibrary, "read">,
 ) {
 	options = { ...options, x: options.x && { ...options.x } };
@@ -2295,7 +2288,7 @@ export function createWebReadTool(
 				const social = redditRef(parsed.href) || hnItemId(parsed.href) || xPostId(parsed.href);
 				if (!(error instanceof ReadRecoverable) || toolCallId === BATCH_READ_CALL_ID || social || input.pages || input.content_mode || input.ocr || input.include_images) throw error;
 				let key: string | undefined;
-				try { key = admittedPublicToken(options.credentials ? options.credentials.exa?.() : options.exaApiKey ?? process.env.EXA_API_KEY); } catch { throw error; }
+				try { key = admittedPublicToken(options.credentials?.exa?.()); } catch { throw error; }
 				if (!key) throw error;
 				signal?.throwIfAborted(); // Cancel stops before the fallback; any other direct failure above keeps its own error (a drained renderer's failure is not masked by the abort).
 				const started = Date.now();

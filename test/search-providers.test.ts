@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createWebSearchTool } from "../src/web.js";
 import { probeSearchReadiness } from "../src/host.js";
+import { keys } from "./keys.js";
 
 // Diffbot and Bright Data: parsers, health, rotation and the Bright Data zone rule. No network: every request is a stub.
 
@@ -13,8 +14,8 @@ const ENDPOINTS = {
 	diffbotEndpoint: "https://diffbot.example/search", brightdataEndpoint: "https://brightdata.example/request",
 	duckduckgoEndpoint: "https://duckduckgo.example/search",
 };
-const KEYS = { exaApiKey: "SECRET-exa-1", tavilyApiKey: "SECRET-tav-2", braveApiKey: "SECRET-bra-3", parallelApiKey: "SECRET-par-4", diffbotApiKey: "SECRET-dif-5", brightdataApiKey: "SECRET-bri-6" };
-const all = { ...ENDPOINTS, ...KEYS, brightdataZone: "zone_a" };
+const KEYS = { exa: "SECRET-exa-1", tavily: "SECRET-tav-2", brave: "SECRET-bra-3", parallel: "SECRET-par-4", diffbot: "SECRET-dif-5", brightdata: "SECRET-bri-6" };
+const all = { ...ENDPOINTS, credentials: keys(KEYS), brightdataZone: "zone_a" };
 type Name = "exa" | "tavily" | "brave" | "parallel" | "diffbot" | "brightdata" | "duckduckgo";
 const nameOf = (url: string): Name => (["exa", "tavily", "brave", "parallel", "diffbot", "brightdata"] as const).find((name) => url.includes(`${name}.example`)) ?? "duckduckgo";
 
@@ -52,36 +53,36 @@ async function search(options: Record<string, unknown>, input: Record<string, un
 	const content = result.content[0];
 	return JSON.parse((content as { text: string }).text) as Record<string, any>;
 }
-const onlyNew = { ...ENDPOINTS, diffbotApiKey: KEYS.diffbotApiKey, brightdataApiKey: KEYS.brightdataApiKey, brightdataZone: "zone_a" };
+const onlyNew = { ...ENDPOINTS, credentials: keys({ diffbot: KEYS.diffbot, brightdata: KEYS.brightdata }), brightdataZone: "zone_a" };
 
 describe("diffbot", () => {
 	it("sends the documented GET and maps search_results", async () => {
 		const { seen } = stub((name) => name === "diffbot" ? Response.json(diffbotBody) : answer(name));
-		const out = await search({ diffbotApiKey: KEYS.diffbotApiKey, diffbotEndpoint: ENDPOINTS.diffbotEndpoint }, { query: "hello world", limit: 7 });
+		const out = await search({ credentials: keys({ diffbot: KEYS.diffbot }), diffbotEndpoint: ENDPOINTS.diffbotEndpoint }, { query: "hello world", limit: 7 });
 		const request = seen[0]!;
 		const url = new URL(request.url);
 		expect(url.searchParams.get("text")).toBe("hello world");
 		expect(url.searchParams.get("size")).toBe("7");
 		expect((request.init?.method ?? "GET").toUpperCase()).toBe("GET");
-		expect(new Headers(request.init?.headers).get("authorization")).toBe(`Bearer ${KEYS.diffbotApiKey}`);
+		expect(new Headers(request.init?.headers).get("authorization")).toBe(`Bearer ${KEYS.diffbot}`);
 		expect(out.results.map((r: any) => [r.url, r.title, r.snippet])).toEqual([["https://a.example/1", "A", "alpha text"], ["https://a.example/2", "B", "beta text"]]);
 		expect(out.results[0].date_evidence).toMatchObject([{ kind: "unspecified", field: "date", value: "2026-03-04", parsed: "2026-03-04" }]);
 		expect(out.results[1].date_evidence).toBeUndefined();
 	});
 	it("treats an empty search_results array as an answer and a malformed body as a failed lane", async () => {
 		stub((name) => name === "diffbot" ? Response.json({ search_results: [] }) : answer(name));
-		expect((await search({ diffbotApiKey: "k", diffbotEndpoint: ENDPOINTS.diffbotEndpoint })).results).toEqual([]);
+		expect((await search({ credentials: keys({ diffbot: "k" }), diffbotEndpoint: ENDPOINTS.diffbotEndpoint })).results).toEqual([]);
 		for (const body of [{ results: [] }, { search_results: "x" }, { search_results: [{ title: "no url" }] }]) {
 			stub(() => Response.json(body));
-			await expect(search({ diffbotApiKey: "k", diffbotEndpoint: ENDPOINTS.diffbotEndpoint })).rejects.toThrow(/temporarily unavailable/);
+			await expect(search({ credentials: keys({ diffbot: "k" }), diffbotEndpoint: ENDPOINTS.diffbotEndpoint })).rejects.toThrow(/temporarily unavailable/);
 		}
 		stub(() => new Response("not json"));
-		await expect(search({ diffbotApiKey: "k", diffbotEndpoint: ENDPOINTS.diffbotEndpoint })).rejects.toThrow(/temporarily unavailable/);
+		await expect(search({ credentials: keys({ diffbot: "k" }), diffbotEndpoint: ENDPOINTS.diffbotEndpoint })).rejects.toThrow(/temporarily unavailable/);
 	});
 	it("treats a 429 without a quota signal as a rate limit, never a block; with one, a block", async () => {
 		let body = "slow down";
 		const { calls } = stub((name) => name === "diffbot" ? new Response(body, { status: 429 }) : answer(name));
-		const tool = createWebSearchTool({ ...onlyNew, brightdataApiKey: undefined, allowDuckDuckGo: false } as never);
+		const tool = createWebSearchTool({ ...onlyNew, credentials: keys({ diffbot: KEYS.diffbot }), allowDuckDuckGo: false } as never);
 		const run = (query: string) => tool.execute("c", { query } as never, undefined, undefined, {} as never).catch(() => undefined);
 		await run("one"); await run("two");
 		expect(calls.diffbot).toBe(2); // still routed on the second call
@@ -95,10 +96,10 @@ describe("diffbot", () => {
 describe("brightdata", () => {
 	it("sends the documented POST and maps organic", async () => {
 		const { seen } = stub((name) => name === "brightdata" ? wrap(organic) : answer(name));
-		const out = await search({ brightdataApiKey: KEYS.brightdataApiKey, brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "zone_a" }, { query: "hello world", limit: 4 });
+		const out = await search({ credentials: keys({ brightdata: KEYS.brightdata }), brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "zone_a" }, { query: "hello world", limit: 4 });
 		const request = seen[0]!;
 		expect(request.init?.method).toBe("POST");
-		expect(new Headers(request.init?.headers).get("authorization")).toBe(`Bearer ${KEYS.brightdataApiKey}`);
+		expect(new Headers(request.init?.headers).get("authorization")).toBe(`Bearer ${KEYS.brightdata}`);
 		const body = JSON.parse(String(request.init?.body));
 		expect(body).toEqual({ zone: "zone_a", url: expect.stringMatching(/^https:\/\/www\.google\.com\/search\?/), format: "json" });
 		const target = new URL(body.url);
@@ -106,7 +107,7 @@ describe("brightdata", () => {
 		expect(out.results.map((r: any) => [r.url, r.title, r.snippet])).toEqual([["https://b.example/1", "C", "gamma text"], ["https://b.example/2", "D", "delta text"]]);
 	});
 	it("treats an empty organic array as an answer and a malformed body as a failed lane", async () => {
-		const options = { brightdataApiKey: "k", brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "z" };
+		const options = { credentials: keys({ brightdata: "k" }), brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "z" };
 		stub(() => wrap({ organic: [] }));
 		expect((await search(options)).results).toEqual([]);
 		for (const response of [wrap({ results: [] }), wrap({ organic: {} }), wrap({ organic: [{ title: "no link" }] }), wrap("not json {"), wrap(null), Response.json({ organic: [] }), Response.json({ status_code: "200", body: {} })]) {
@@ -118,11 +119,11 @@ describe("brightdata", () => {
 	});
 	it("parses a body that arrives as a string", async () => {
 		stub(() => wrap(organic, 200, true));
-		const out = await search({ brightdataApiKey: "k", brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "z" });
+		const out = await search({ credentials: keys({ brightdata: "k" }), brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "z" });
 		expect(out.results.map((r: any) => r.url)).toEqual(["https://b.example/1", "https://b.example/2"]);
 	});
 	it("classifies the inner status as an HTTP status: 502 is transient and never blocks, 401 and a quota 429 do, and an outer 401 blocks", async () => {
-		const options = { brightdataApiKey: "k", brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "z" };
+		const options = { credentials: keys({ brightdata: "k" }), brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "z" };
 		const probe = (response: () => Response) => probeSearchReadiness(options, { fetch: async (url) => nameOf(url) === "brightdata" ? response() : answer(nameOf(url)), retryDelayMs: 0 }).then((r) => r.providers.find((p) => p.name === "brightdata"));
 		expect(await probe(() => wrap(organic))).toEqual({ name: "brightdata", state: "ok" });
 		expect(await probe(() => wrap("bad gateway", 502))).toEqual({ name: "brightdata", state: "failed", cause: "server_error", status: 502 });
@@ -133,7 +134,7 @@ describe("brightdata", () => {
 		// A transient inner failure in a search costs that lane its place in that call only.
 		let bad = true;
 		const { calls } = stub((name) => name === "brightdata" ? (bad ? wrap("bad gateway", 502) : wrap(organic)) : answer(name));
-		const tool = createWebSearchTool({ ...onlyNew, diffbotApiKey: undefined, allowDuckDuckGo: false } as never);
+		const tool = createWebSearchTool({ ...onlyNew, credentials: keys({ brightdata: KEYS.brightdata }), allowDuckDuckGo: false } as never);
 		await tool.execute("c", { query: "one" } as never, undefined, undefined, {} as never).catch(() => undefined);
 		bad = false;
 		const out = await tool.execute("c", { query: "two" } as never, undefined, undefined, {} as never);
@@ -142,24 +143,24 @@ describe("brightdata", () => {
 	});
 	it("is inert without a zone: no request, never routed or probed, absent from the selection", async () => {
 		const { calls } = stub((name) => answer(name));
-		const options = { brightdataApiKey: KEYS.brightdataApiKey, brightdataEndpoint: ENDPOINTS.brightdataEndpoint, duckduckgoEndpoint: ENDPOINTS.duckduckgoEndpoint };
+		const options = { credentials: keys({ brightdata: KEYS.brightdata }), brightdataEndpoint: ENDPOINTS.brightdataEndpoint, duckduckgoEndpoint: ENDPOINTS.duckduckgoEndpoint };
 		const out = await search({ ...options, allowDuckDuckGo: true });
 		expect(out.results.length).toBeGreaterThan(0);
 		expect(calls.brightdata).toBe(0);
 		const probed = stub((name) => answer(name));
-		const readiness = await probeSearchReadiness({ ...options, ...Object.fromEntries(["exa", "tavily"].map((n) => [`${n}ApiKey`, "k"])), exaEndpoint: ENDPOINTS.exaEndpoint, tavilyEndpoint: ENDPOINTS.tavilyEndpoint }, { fetch: async (url) => { probed.calls[nameOf(url)] += 1; return answer(nameOf(url)); }, retryDelayMs: 0 });
+		const readiness = await probeSearchReadiness({ ...options, credentials: keys({ brightdata: KEYS.brightdata, exa: "k", tavily: "k" }), exaEndpoint: ENDPOINTS.exaEndpoint, tavilyEndpoint: ENDPOINTS.tavilyEndpoint }, { fetch: async (url) => { probed.calls[nameOf(url)] += 1; return answer(nameOf(url)); }, retryDelayMs: 0 });
 		expect(probed.calls.brightdata).toBe(0);
 		expect(readiness.providers.find((p) => p.name === "brightdata")).toEqual({ name: "brightdata", state: "blocked", cause: "no key or zone" });
 		expect(readiness.selected).toEqual(["exa", "tavily"]);
 	});
-	it("takes the zone from BRIGHTDATA_SERP_ZONE in direct mode, and an explicit option wins", async () => {
+	it("takes the zone only from the option, never from BRIGHTDATA_SERP_ZONE", async () => {
 		vi.stubEnv("BRIGHTDATA_SERP_ZONE", "zone_env");
 		const { seen } = stub((name) => name === "brightdata" ? wrap(organic) : answer(name));
-		const options = { brightdataApiKey: "k", brightdataEndpoint: ENDPOINTS.brightdataEndpoint };
-		await search(options);
-		expect(JSON.parse(String(seen[0]!.init?.body)).zone).toBe("zone_env");
+		const options = { credentials: keys({ brightdata: "k" }), brightdataEndpoint: ENDPOINTS.brightdataEndpoint };
+		await search(options).catch(() => undefined);
+		expect(seen).toHaveLength(0);
 		await search({ ...options, brightdataZone: "zone_opt" });
-		expect(JSON.parse(String(seen[1]!.init?.body)).zone).toBe("zone_opt");
+		expect(JSON.parse(String(seen[0]!.init?.body)).zone).toBe("zone_opt");
 	});
 });
 
@@ -167,7 +168,7 @@ describe("diffbot and brightdata quota classification", () => {
 	// Neither provider documents an out-of-credit status or body (docs.diffbot.com credits and rate-limit pages, docs.brightdata.com SERP API reference),
 	// so the mapping is status plus the shared quota-word check; a bare rate limit and a 5xx stay non-blocking.
 	const probeOf = (name: "diffbot" | "brightdata", response: () => Response) => probeSearchReadiness(
-		name === "diffbot" ? { diffbotApiKey: "k", diffbotEndpoint: ENDPOINTS.diffbotEndpoint } : { brightdataApiKey: "k", brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "z" },
+		name === "diffbot" ? { credentials: keys({ diffbot: "k" }), diffbotEndpoint: ENDPOINTS.diffbotEndpoint } : { credentials: keys({ brightdata: "k" }), brightdataEndpoint: ENDPOINTS.brightdataEndpoint, brightdataZone: "z" },
 		{ fetch: async (url) => nameOf(url) === name ? response() : answer(nameOf(url)), retryDelayMs: 0 },
 	).then((r) => r.providers.find((p) => p.name === name));
 	it.each([
@@ -217,7 +218,7 @@ describe("routing order", () => {
 		},
 	);
 	it("covers both new backends in the readiness result without leaking keys", async () => {
-		const readiness = await probeSearchReadiness(all, { fetch: async (url) => nameOf(url) === "diffbot" ? new Response(`bad ${KEYS.diffbotApiKey}`, { status: 401 }) : answer(nameOf(url)), retryDelayMs: 0 });
+		const readiness = await probeSearchReadiness(all, { fetch: async (url) => nameOf(url) === "diffbot" ? new Response(`bad ${KEYS.diffbot}`, { status: 401 }) : answer(nameOf(url)), retryDelayMs: 0 });
 		expect(readiness.providers.map((p) => p.name)).toEqual([...names, "duckduckgo"]);
 		expect(readiness.providers.find((p) => p.name === "diffbot")).toEqual({ name: "diffbot", state: "blocked", cause: "invalid_credentials", status: 401 });
 		expect(JSON.stringify(readiness)).not.toMatch(/SECRET|zone_a|https?:/);
@@ -241,7 +242,7 @@ describe("six-key web_search", () => {
 
 	it("blocks brightdata on an outer 403 and stops requesting it", async () => {
 		const { calls } = stub((name) => name === "brightdata" ? new Response("forbidden", { status: 403 }) : answer(name));
-		const options = { ...onlyNew, diffbotApiKey: undefined, allowDuckDuckGo: false };
+		const options = { ...onlyNew, credentials: keys({ brightdata: KEYS.brightdata }), allowDuckDuckGo: false };
 		const tool = createWebSearchTool(options as never);
 		await run(tool, "one"); await run(tool, "two");
 		expect(calls.brightdata).toBe(1);

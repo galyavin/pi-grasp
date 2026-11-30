@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Check } from "typebox/value";
 import { createWebSearchTool, describeSearchBackends, parseDuckDuckGoHtml, unwrapDuckDuckGoUrl } from "../src/web.js";
+import { keys } from "./keys.js";
 
 // The model sees one provider-free result. Which backend answered, and how fast, lives only in the
 // host-only usage log; these tests read both sides.
@@ -18,7 +19,7 @@ const ENDPOINTS = {
 	parallel: "https://parallel.example/search",
 	duckduckgo: "https://duckduckgo.example/search",
 };
-const KEYS = { exaApiKey: "exa-test-key", tavilyApiKey: "tavily-test-key", braveApiKey: "brave-test-key", parallelApiKey: "parallel-test-key" };
+const KEYS = { exa: "exa-test-key", tavily: "tavily-test-key", brave: "brave-test-key", parallel: "parallel-test-key" };
 // Result URLs and titles carry no backend name, so a text search of a whole result is meaningful.
 const URLS: Record<Name, string> = {
 	exa: "https://x1.example/p",
@@ -31,15 +32,14 @@ const TITLE: Record<Name, string> = { exa: "T1", tavily: "T2", brave: "T3", para
 const SNIPPET: Record<Name, string> = { exa: "s1", tavily: "s2", brave: "s3", parallel: "s4", duckduckgo: "s5" };
 
 const allOptions = {
-	exaApiKey: KEYS.exaApiKey, exaEndpoint: ENDPOINTS.exa,
-	tavilyApiKey: KEYS.tavilyApiKey, tavilyEndpoint: ENDPOINTS.tavily,
-	braveApiKey: KEYS.braveApiKey, braveEndpoint: ENDPOINTS.brave,
-	parallelApiKey: KEYS.parallelApiKey, parallelEndpoint: ENDPOINTS.parallel,
+	credentials: keys(KEYS),
+	exaEndpoint: ENDPOINTS.exa, tavilyEndpoint: ENDPOINTS.tavily, braveEndpoint: ENDPOINTS.brave, parallelEndpoint: ENDPOINTS.parallel,
 	duckduckgoEndpoint: ENDPOINTS.duckduckgo,
 };
 const only = (...names: Array<"exa" | "tavily" | "brave" | "parallel">) => ({
 	duckduckgoEndpoint: ENDPOINTS.duckduckgo,
-	...Object.fromEntries(names.flatMap((name) => [[`${name}ApiKey`, KEYS[`${name}ApiKey`]], [`${name}Endpoint`, ENDPOINTS[name]]])),
+	credentials: keys(Object.fromEntries(names.map((name) => [name, KEYS[name]]))),
+	...Object.fromEntries(names.map((name) => [`${name}Endpoint`, ENDPOINTS[name]])),
 });
 
 const nameOf = (url: string): Name =>
@@ -376,7 +376,7 @@ describe("web_search failure reads generically", () => {
 		const secret = "super-secret-key";
 		stub((name) => name === "tavily" ? Promise.reject(new Error(`${secret} ${"x".repeat(1000)}`)) : name === "duckduckgo" ? challenge() : new Response("bad", { status: 500 }));
 		let message = "";
-		try { await run(tool({ ...allOptions, tavilyApiKey: secret }), { query: "q" }); } catch (error) { message = (error as Error).message; }
+		try { await run(tool({ ...allOptions, credentials: keys({ ...KEYS, tavily: secret }) }), { query: "q" }); } catch (error) { message = (error as Error).message; }
 		expect(message).toBe("search is temporarily unavailable; retry after 30 s");
 		expect(searches()[0]).toMatchObject({ ok: false, slots_refilled: 1 });
 		expect(lanesOf()).toHaveLength(3);
@@ -536,19 +536,17 @@ describe("web_search request mapping and merge", () => {
 		expect(lanesOf()).toEqual([expect.objectContaining({ backend: "duckduckgo", outcome: "answered", source_truncated: true })]);
 	});
 
-	it("freezes caller options and environment keys when the tool is created", async () => {
-		vi.stubEnv("TAVILY_API_KEY", "env-a");
-		const mutable = { tavilyEndpoint: "https://a.example/search" };
+	it("freezes caller options when the tool is created", async () => {
+		const mutable = { credentials: keys({ tavily: "key-a" }), tavilyEndpoint: "https://a.example/search" };
 		const search = createWebSearchTool(mutable);
 		mutable.tavilyEndpoint = "https://b.example/search";
-		vi.stubEnv("TAVILY_API_KEY", "env-b");
 		const requests: Array<{ url: string; authorization: string | null }> = [];
 		vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
 			requests.push({ url: String(input), authorization: new Headers(init?.headers).get("authorization") });
 			return new Response(JSON.stringify({ results: [] }));
 		}));
 		await run(search, { query: "q" });
-		expect(requests.filter((request) => request.url.startsWith("https://a.example"))).toEqual([{ url: "https://a.example/search", authorization: "Bearer env-a" }]);
+		expect(requests.filter((request) => request.url.startsWith("https://a.example"))).toEqual([{ url: "https://a.example/search", authorization: "Bearer key-a" }]);
 	});
 
 	it("keeps the serialized union bounded, rejects oversized URLs and clips display titles", async () => {
@@ -639,11 +637,11 @@ describe("web_search deadline and usage log", () => {
 
 describe("web_search host readiness", () => {
 	it("reports configured adapters in construction order", () => {
-		expect(describeSearchBackends({ braveApiKey: "fixture-secret-b-123456", tavilyApiKey: "fixture-secret-t-123456" })).toEqual([
+		expect(describeSearchBackends({ credentials: keys({ brave: "fixture-secret-b-123456", tavily: "fixture-secret-t-123456" }) })).toEqual([
 			{ name: "tavily", keyed: true }, { name: "brave", keyed: true }, { name: "duckduckgo", keyed: false },
 		]);
 		expect(describeSearchBackends()).toEqual([{ name: "duckduckgo", keyed: false }]);
-		expect(describeSearchBackends({ exaApiKey: "e", parallelApiKey: "p", tavilyApiKey: "t", braveApiKey: "b" }).map((backend) => backend.name)).toEqual(["exa", "tavily", "brave", "parallel", "duckduckgo"]);
+		expect(describeSearchBackends({ credentials: keys({ exa: "e", parallel: "p", tavily: "t", brave: "b" }) }).map((backend) => backend.name)).toEqual(["exa", "tavily", "brave", "parallel", "duckduckgo"]);
 	});
 });
 

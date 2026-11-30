@@ -18,6 +18,15 @@ import { bundledNativeHelper } from "./windows-owner.js";
 import { defaultDocumentStore } from "./document-store-paths.js";
 import { usageLogFor } from "./usage-log.js";
 import { createResearchLoader, useLazyResearchTools } from "./tool-loading.js";
+/** Plain Pi reads each provider's key from this environment variable; hosts with a configuration never do. */
+const PROVIDER_ENV = {
+    exa: "EXA_API_KEY",
+    tavily: "TAVILY_API_KEY",
+    brave: "BRAVE_API_KEY",
+    parallel: "PARALLEL_API_KEY",
+    diffbot: "DIFFBOT_API_TOKEN",
+    brightdata: "BRIGHTDATA_API_KEY",
+};
 export function registerSearchTools(pi, configuration) {
     return registerTools(pi, configuration, undefined, configuration?.toolLoading ?? "eager");
 }
@@ -41,14 +50,7 @@ function registerTools(pi, configuration, runtime, toolLoading = "eager") {
         }
         : undefined;
     const environmentCredentials = {};
-    for (const [provider, env] of [
-        ["exa", "EXA_API_KEY"],
-        ["tavily", "TAVILY_API_KEY"],
-        ["brave", "BRAVE_API_KEY"],
-        ["parallel", "PARALLEL_API_KEY"],
-        ["diffbot", "DIFFBOT_API_TOKEN"],
-        ["brightdata", "BRIGHTDATA_API_KEY"],
-    ]) {
+    for (const [provider, env] of Object.entries(PROVIDER_ENV)) {
         if (!bound && process.env[env])
             environmentCredentials[provider] = () => process.env[env];
     }

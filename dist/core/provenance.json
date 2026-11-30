@@ -2,7 +2,7 @@
   "schema": "pi-grasp/core-provenance/v1",
   "compiler": "typescript@5.9.3",
   "modules": {
-    "src/web.ts": "0c7baa375994079e375f2f0a6a288eed845f1f986ed65986de8c2aee991398c5",
+    "src/web.ts": "03b8367fd1342d7310a40777300e292a9d594e5058f8cac257b1b4fd5e9b8340",
     "src/public-web.ts": "7fc157605c03e2b0278af0ed2e1f667c51cb9787d2a98a66244aa69a2d5f0625",
     "src/web-runtime.ts": "c406c2305302a228b8b3967d5f1f8d9d0f8616900dd2d577e9b25a0defedb364",
     "src/github.ts": "f6e202e68c9773e3757196ca2603e960caa91be6688305a1be735aee51323191",
@@ -35,7 +35,7 @@
     "src/web-visual.ts": "d1400b7b95a080ac2e005f1862f4fe70daae29c3525825344a1d48d47a5d3869",
     "src/runtime-paths.ts": "d8b6c028f95e4df542ab3177ed86845fa1ed1de69f1aa995f9cd75211a553c47",
     "src/provider-http.ts": "aa4861b2d4830ee5c880f49ddd4b157da1bdeeb37b9641802e952e3bc12f6fe6",
-    "src/host.ts": "c85bf430e856cf0f63f79fdaebbb9a0e8f7ee9acec8f9b61139f005cd5bb88ba",
+    "src/host.ts": "00776a0a9374455978f84f217159217d05b7a697113e624df3bc5b690f7425cf",
     "src/tool-owner.ts": "ecc8414de92debc039a9071ae02a78688666dea45ae10558f94de5ff31fa2cc1",
     "src/tool-loading.ts": "6fc6c4a4003510a93021c7764a373ee8c2c3a996f92678e0abefe111004b725c",
     "src/native-locks.ts": "edd78c9d7d374ef4e82173e0fea2db4a512b6779cce359e4886d0d8b8aaf99eb",
@@ -99,8 +99,8 @@
     "runtime-fixtures/scanned.pdf": "db943e9304c76d5d97bb9c403c4c2faeefe5109d814b3a1fd4044d141da3317d"
   },
   "artifacts": {
-    "dist/core/web.js": "1c2b1ba8b0a3ce0e64a0c53acef6ad70e29903e9a1d9449d81b016151b5af8c7",
-    "dist/core/web.d.ts": "22fff3d96ff80c32a76a2e618836c99a5a9de846305f5b71db0f32e74b3ede66",
+    "dist/core/web.js": "444052c41e6716974ba6bb51ba6a361785b7eef5ac6e724911c8a506cae7c762",
+    "dist/core/web.d.ts": "7344c2fe044d8a68cc664159cd56064974a54fc24b6283e8293be4f07e9a5613",
     "dist/core/public-web.js": "15ea27eb275360bceb5808b57634ed95c90468cd9d0b59d458b670e5c212c047",
     "dist/core/public-web.d.ts": "f28bb9cdf20e8598edeb207c3fd02322cc78b1f15a78e1796277aea579ea3da6",
     "dist/core/web-runtime.js": "5bf2cbba9e3c1ba5d5e69bfd6724c1cf5f0be2d0d2c03c999e76983fd4626cbb",
@@ -165,7 +165,7 @@
     "dist/core/runtime-paths.d.ts": "f5f3ad0aa95c4058c44267fabd90a7ec7fe5df0bd55fa17a25b21fd54ab06d00",
     "dist/core/provider-http.js": "62643d5196c2a31826f3170fc9d8fb7d2e06743ecc9e25abd1046f5fa430f6fd",
     "dist/core/provider-http.d.ts": "8df357d9d7b500952fe3df2283b969925b11925ee07069551d409990f69b8338",
-    "dist/core/host.js": "7da7eb5b1bfd49d0474c7c5b950abbf0f97619cac302d343e1f8041fe3d85b33",
+    "dist/core/host.js": "e25e98d1a72db5eaf0ce07d9cf6dd48bd474bea6ad1df660586943bb48bc657a",
     "dist/core/host.d.ts": "d03baf40fa62956397c036d2ead1dc25689a2a7fb367a4caaf89d157e8fbf8d8",
     "dist/core/tool-owner.js": "43d28fc6354e8f73ffd5607ec8d1b1380d689037bef02a1fc59d1cc2788aeceb",
     "dist/core/tool-owner.d.ts": "949ca9935465b6ec528572aed4994688bf8d0f314caecd0c66240005797491d1",

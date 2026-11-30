@@ -15,6 +15,7 @@ All notable changes to pi-grasp. The format follows [Keep a Changelog](https://k
 
 ### Removed
 
+- **Breaking for SDK hosts:** the `exaApiKey`, `tavilyApiKey`, `braveApiKey`, `parallelApiKey`, `diffbotApiKey` and `brightdataApiKey` options and the tools' own environment-variable fallback (including `BRIGHTDATA_SERP_ZONE`). Keys reach the tools only through `credentials` resolvers; `probeSearchReadiness` now requires `credentials` (pass `{}` for a keyless check). Standalone Pi still reads the same environment variables.
 - Unreachable code: the Reddit Atom-feed read path, unused section search and leftover semantic-search wiring.
 
 ## [0.2.1]

@@ -745,28 +745,26 @@ function duckduckgoBackend(endpoint) {
 }
 /**
  * Resolve one call's adapter and credential snapshot. Host resolvers are read
- * per call; direct key/environment options are captured at tool construction.
+ * per call, never at tool construction.
  */
 function resolveSearchConfiguration(options, resolveCredentials = true) {
-    const key = (name, supplied, env) => {
-        if (!options.credentials)
-            return supplied ?? process.env[env];
+    const key = (name) => {
         if (!resolveCredentials)
             return undefined;
         try {
-            return admittedPublicToken(options.credentials[name]?.());
+            return admittedPublicToken(options.credentials?.[name]?.());
         }
         catch {
             return undefined;
         } // Failure belongs to this provider lane, not its admitted peers.
     };
-    const exaKey = key("exa", options.exaApiKey, "EXA_API_KEY");
-    const tavilyKey = key("tavily", options.tavilyApiKey, "TAVILY_API_KEY");
-    const braveKey = key("brave", options.braveApiKey, "BRAVE_API_KEY");
-    const parallelKey = key("parallel", options.parallelApiKey, "PARALLEL_API_KEY");
-    const diffbotKey = key("diffbot", options.diffbotApiKey, "DIFFBOT_API_TOKEN");
-    const brightdataKey = key("brightdata", options.brightdataApiKey, "BRIGHTDATA_API_KEY");
-    const zoneText = (options.brightdataZone ?? (options.credentials ? undefined : process.env.BRIGHTDATA_SERP_ZONE))?.trim();
+    const exaKey = key("exa");
+    const tavilyKey = key("tavily");
+    const braveKey = key("brave");
+    const parallelKey = key("parallel");
+    const diffbotKey = key("diffbot");
+    const brightdataKey = key("brightdata");
+    const zoneText = options.brightdataZone?.trim();
     const brightdataZone = zoneText && zoneText.length <= 128 && !/[\0-\x1f\x7f]/.test(zoneText) ? zoneText : undefined;
     const paidBackends = [];
     if (exaKey || options.credentials?.exa)
@@ -857,7 +855,7 @@ function providerBlockCause(backend, error) {
 }
 /** Which backends are configured, for readiness reporting. Never exposes keys. */
 export function describeSearchBackends(options = {}) {
-    const { paidBackends, duckduckgo } = resolveSearchConfiguration(options, !options.credentials);
+    const { paidBackends, duckduckgo } = resolveSearchConfiguration(options, false);
     return [...paidBackends, ...(options.allowDuckDuckGo === false ? [] : [duckduckgo])].map((backend) => ({
         name: backend.name,
         keyed: backend.name !== "duckduckgo",
@@ -910,7 +908,7 @@ async function probeBackend(backend, probe) {
  * failure (5xx, 429 without a quota signal, timeout, network) is retried once. Sends one query per backend and
  * returns names, states and fixed causes only. `probe.fetch` replaces the provider transport (tests).
  */
-export async function probeSearchReadiness(options = {}, probe = {}) {
+export async function probeSearchReadiness(options, probe = {}) {
     const configuration = resolveSearchConfiguration(options);
     const byName = new Map(configuration.paidBackends.map((backend) => [backend.name, backend]));
     const attempt = (backend) => probeBackend(backend, probe);
@@ -953,7 +951,7 @@ function publicResult(result) {
 }
 export function createWebSearchTool(options = {}, store) {
     options = { ...options, x: options.x && { ...options.x } };
-    let configuration = resolveSearchConfiguration(options, !options.credentials);
+    let configuration = resolveSearchConfiguration(options, false);
     /** One entry per current paid credential. Rotation replaces the entry, observations update it in place. */
     const health = new Map();
     const rechecking = new Set();
@@ -966,7 +964,7 @@ export function createWebSearchTool(options = {}, store) {
         execute: async (toolCallId, input, signal, _onUpdate, context) => {
             signal?.throwIfAborted();
             const callStarted = Date.now();
-            const refreshed = options.credentials ? resolveSearchConfiguration(options) : configuration;
+            const refreshed = resolveSearchConfiguration(options);
             for (const name of PAID_ORDER) {
                 if (!refreshed.credentialed.has(name))
                     health.delete(name);
@@ -2042,7 +2040,7 @@ export function createWebReadTool(renderer, fetchImpl, store = new DocumentStore
                     throw error;
                 let key;
                 try {
-                    key = admittedPublicToken(options.credentials ? options.credentials.exa?.() : options.exaApiKey ?? process.env.EXA_API_KEY);
+                    key = admittedPublicToken(options.credentials?.exa?.());
                 }
                 catch {
                     throw error;

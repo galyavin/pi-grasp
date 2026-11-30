@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Check } from "typebox/value";
 import { DocumentStore } from "../src/documents.js";
 import { BATCH_READ_CALL_ID, createWebReadTool } from "../src/web.js";
+import { keys } from "./keys.js";
 import { createWebCrawlTool } from "../src/web-crawl.js";
 
 // web_read has no provider choice. When a direct read fails, the host may acquire the page text
@@ -16,7 +17,7 @@ const invoke = async (tool: any, input: any, signal?: AbortSignal): Promise<any>
 const json = (payload: unknown) => new Response(JSON.stringify(payload));
 const blocked = () => vi.fn(async () => new Response("denied", { status: 403, statusText: "Forbidden" }));
 let directory: string, logPath: string;
-const tool = (key = "test-key", direct = blocked()) => createWebReadTool(undefined, direct, new DocumentStore(), undefined, undefined, { exaApiKey: key, usageLog: logPath });
+const tool = (key = "test-key", direct = blocked()) => createWebReadTool(undefined, direct, new DocumentStore(), undefined, undefined, { credentials: keys({ exa: key }), usageLog: logPath });
 const log = (): Array<Record<string, any>> => existsSync(logPath) ? readFileSync(logPath, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : [];
 beforeEach(() => { directory = mkdtempSync(join(tmpdir(), "t18-read-")); logPath = join(directory, "usage.jsonl"); });
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); rmSync(directory, { recursive: true, force: true }); });
@@ -142,7 +143,7 @@ describe("host fallback reading", () => {
 			for (const code of [404, 403, 503]) {
 				const store = new DocumentStore();
 				const direct = status(code, code === 404 ? "Not Found" : code === 403 ? "Forbidden" : "Unavailable");
-				const read = createWebReadTool(undefined, direct, store, undefined, undefined, { exaApiKey: "test-key", usageLog: logPath });
+				const read = createWebReadTool(undefined, direct, store, undefined, undefined, { credentials: keys({ exa: "test-key" }), usageLog: logPath });
 				const crawl = createWebCrawlTool(store, async (input, signal) => (await read.execute(BATCH_READ_CALL_ID, input as never, signal, undefined, undefined as never)).details as never);
 				await crawl.execute("crawl-call", { mode: "read", urls: ["https://example.com/a", "https://example.com/b", "https://example.com/c"] } as never, undefined, undefined, undefined as never).catch(() => undefined);
 				expect(direct).toHaveBeenCalledTimes(3); // the crawl really tried each page
@@ -196,7 +197,7 @@ describe("host fallback reading", () => {
 	});
 
 	it("keeps ordinary reads on the direct route even when a credential is available", async () => {
-		vi.stubEnv("EXA_API_KEY", "available"); const other = vi.fn(); vi.stubGlobal("fetch", other);
+		const other = vi.fn(); vi.stubGlobal("fetch", other);
 		const direct = vi.fn(async () => new Response("direct evidence", { headers: { "content-type": "text/plain" } }));
 		expect((await invoke(tool("test-key", direct), { url })).acquisition).toBe("static");
 		expect(direct).toHaveBeenCalledTimes(1); expect(other).not.toHaveBeenCalled(); expect(log()).toEqual([]);

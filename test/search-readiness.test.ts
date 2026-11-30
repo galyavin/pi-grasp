@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { probeSearchReadiness } from "../src/host.js";
+import { keys } from "./keys.js";
 import { assertDirectTransport } from "../src/provider-http.js";
 
 type Name = "exa" | "tavily" | "brave" | "parallel" | "duckduckgo";
@@ -11,8 +12,8 @@ const ENDPOINTS = {
 	parallelEndpoint: "https://parallel.example/search",
 	duckduckgoEndpoint: "https://duckduckgo.example/search",
 };
-const KEYS = { exaApiKey: "SECRET-exa-0001", tavilyApiKey: "SECRET-tavily-0002", braveApiKey: "SECRET-brave-0003", parallelApiKey: "SECRET-parallel-0004" };
-const all = { ...ENDPOINTS, ...KEYS };
+const KEYS = { exa: "SECRET-exa-0001", tavily: "SECRET-tavily-0002", brave: "SECRET-brave-0003", parallel: "SECRET-parallel-0004" };
+const all = { ...ENDPOINTS, credentials: keys(KEYS) };
 const nameOf = (url: string): Name =>
 	url.includes("exa.example") ? "exa" : url.includes("tavily.example") ? "tavily" : url.includes("brave.example") ? "brave" : url.includes("parallel.example") ? "parallel" : "duckduckgo";
 
@@ -69,7 +70,7 @@ describe("probeSearchReadiness", () => {
 	});
 
 	it("is ready with only one healthy credentialed provider", async () => {
-		const r = await probe(healthy, { ...ENDPOINTS, exaApiKey: KEYS.exaApiKey }).run();
+		const r = await probe(healthy, { ...ENDPOINTS, credentials: keys({ exa: KEYS.exa }) }).run();
 		expect(r.ready).toBe(true);
 		expect(r.selected).toEqual(["exa"]);
 		for (const name of ["tavily", "brave", "parallel"]) expect(state(r, name)).toEqual({ name, state: "blocked", cause: "no key" });
@@ -139,7 +140,7 @@ describe("probeSearchReadiness", () => {
 	});
 
 	it("never puts a key, header, URL or provider text in the output", async () => {
-		const echo: Handler = (name) => new Response(`bad key ${KEYS[`${name === "duckduckgo" ? "exa" : name}ApiKey`]} at https://${name}.example/search`, { status: name === "exa" ? 402 : name === "tavily" ? 401 : name === "brave" ? 503 : 400 });
+		const echo: Handler = (name) => new Response(`bad key ${KEYS[name === "duckduckgo" ? "exa" : name]} at https://${name}.example/search`, { status: name === "exa" ? 402 : name === "tavily" ? 401 : name === "brave" ? 503 : 400 });
 		const out = JSON.stringify(await probe(echo).run());
 		expect(out).not.toMatch(/SECRET|https?:|example|bad key|authorization|x-api-key/i);
 	});

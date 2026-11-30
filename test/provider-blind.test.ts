@@ -7,6 +7,7 @@ import type { ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-age
 import { registerSearchTools, type ResearchConfiguration, type ResearchOwner } from "../src/host.js";
 import { DocumentStore } from "../src/documents.js";
 import { SEARCH_BACKEND_NAMES, createWebReadTool, describeSearchBackends } from "../src/web.js";
+import { keys } from "./keys.js";
 
 // The guard. Everything the model can see, across fixture runs of every result and error path of this
 // package, must be free of any search or read backend name and of price, cost or quota wording. The
@@ -20,7 +21,7 @@ vi.mock("../src/provider-http.js", async (importOriginal) => ({
 
 const BACKENDS = new Set<string>([
 	...SEARCH_BACKEND_NAMES,
-	...describeSearchBackends({ exaApiKey: "x", tavilyApiKey: "x", braveApiKey: "x", parallelApiKey: "x" }).map((backend) => backend.name),
+	...describeSearchBackends({ credentials: keys({ exa: "x", tavily: "x", brave: "x", parallel: "x" }) }).map((backend) => backend.name),
 	"serper", // named by the brief; not used by the code, but never allowed either
 ]);
 const FORBIDDEN = new RegExp(`\\b(?:${[...BACKENDS].join("|")})\\b|\\b(?:paid|free|keyless|credits?|quota)\\b`, "i");
@@ -146,7 +147,7 @@ async function collect(hooks: Hooks = {}): Promise<string[]> {
 		const fetch404 = async () => new Response("denied", { status: 403, statusText: "Forbidden" });
 		const direct = async () => new Response("Direct page text. ".repeat(40), { headers: { "content-type": "text/plain" } });
 		const image = async () => new Response("png", { headers: { "content-type": "image/png" } });
-		const read = (fetchImpl: () => Promise<Response>, input: unknown) => createWebReadTool(undefined, fetchImpl as never, new DocumentStore(), undefined, undefined, { exaApiKey: "k-exa-1", exaContentsEndpoint: "https://exa.example/contents", usageLog: logPath }) // the stubbed contents endpoint makes the recovered page a real successful fallback result
+		const read = (fetchImpl: () => Promise<Response>, input: unknown) => createWebReadTool(undefined, fetchImpl as never, new DocumentStore(), undefined, undefined, { credentials: keys({ exa: "k-exa-1" }), exaContentsEndpoint: "https://exa.example/contents", usageLog: logPath }) // the stubbed contents endpoint makes the recovered page a real successful fallback result
 			.execute("guard-read", input as never, undefined, undefined, {} as never).then(
 				(result) => { add(result.content.map((block: { type: string; text?: string }) => block.type === "text" ? block.text : undefined), result.details); },
 				(error: Error) => { add(error.message); });

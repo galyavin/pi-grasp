@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentStore } from "../src/documents.js";
 import { createWebSearchTool, parseDuckDuckGoHtml } from "../src/web.js";
+import { keys } from "./keys.js";
 
 afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -8,7 +9,7 @@ type SearchInput = Parameters<ReturnType<typeof createWebSearchTool>["execute"]>
 type PublicResult = { title: string; url: string; snippet: string; rank: number; sources?: Array<{ rank: number; query_index?: number }>; additional_snippets?: Array<{ snippet: string; source_indices: number[] }>; date_evidence?: unknown[] };
 type SearchDetails = { results: PublicResult[]; snippets_truncated?: boolean; document_id?: string; storage_unavailable?: boolean; date_evidence_omitted?: boolean; query_issues?: Array<{ query_index: number; status: string }> };
 async function search(input: SearchInput, store?: DocumentStore) {
-	const tool = createWebSearchTool({ tavilyApiKey: "test", allowDuckDuckGo: false }, store);
+	const tool = createWebSearchTool({ credentials: keys({ tavily: "test" }), allowDuckDuckGo: false }, store);
 	const raw = await tool.execute("fidelity", input, undefined, undefined, {} as never);
 	const content = raw.content[0];
 	if (content?.type !== "text") throw new Error("Missing search output");

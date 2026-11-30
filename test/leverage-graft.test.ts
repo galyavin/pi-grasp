@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DocumentStore } from "../src/documents.js";
 import { createWebReadTool, createWebSearchTool } from "../src/web.js";
+import { keys } from "./keys.js";
 import { htmlObstacle } from "../src/html-content.js";
 import { createWebCrawlTool } from "../src/web-crawl.js";
 import { createGitHubReader } from "../src/github-read.js";
@@ -72,7 +73,7 @@ it("deduplicates exact URLs, retains both observations and expands full excerpts
 		: json({ results: [{ url: "https://docs.example/a", title: "A", content: "second provider" }, { url: "https://notdocs.example/a", title: "wrong", content: "wrong" }] }));
 	vi.stubGlobal("fetch", fetch);
 	const store = new DocumentStore();
-	const out = await invoke(createWebSearchTool({ exaApiKey: "fixture-secret-e-123456", tavilyApiKey: "fixture-secret-t-123456", allowDuckDuckGo: false }, store), { queries: ["research", "alternative"], include_domains: ["docs.example"], max_chars: 2000 });
+	const out = await invoke(createWebSearchTool({ credentials: keys({ exa: "fixture-secret-e-123456", tavily: "fixture-secret-t-123456" }), allowDuckDuckGo: false }, store), { queries: ["research", "alternative"], include_domains: ["docs.example"], max_chars: 2000 });
 	expect(out.results.map((r: any) => r.url)).toEqual(["https://docs.example/a", "https://docs.example/a?v=2"]);
 	expect(out.results[0].sources.map((r: any) => r.rank)).toEqual([1, 1]);
 	expect([out.results[0].snippet, out.results[0].additional_snippets[0].snippet]).toContain("second provider");
@@ -99,7 +100,7 @@ it("bounds query fanout at one serial request stream per backend and attributes 
 		return json({ results: [{ url: "https://docs.example/shared", title: "shared", content: "shared", highlights: ["shared"] }] });
 	}));
 	const usageLog = join(directory, "usage.jsonl");
-	const out = await invoke(createWebSearchTool({ exaApiKey: "fixture-secret-e-123456", tavilyApiKey: "fixture-secret-t-123456", allowDuckDuckGo: false, usageLog }), { queries: ["alpha", "beta", "gamma"], include_domains: ["docs.example"], freshness: "week", limit: 5 });
+	const out = await invoke(createWebSearchTool({ credentials: keys({ exa: "fixture-secret-e-123456", tavily: "fixture-secret-t-123456" }), allowDuckDuckGo: false, usageLog }), { queries: ["alpha", "beta", "gamma"], include_domains: ["docs.example"], freshness: "week", limit: 5 });
 	expect(bodies).toHaveLength(3); expect(peak).toBe(2);
 	expect(out.results).toHaveLength(1); expect(out.results[0].sources).toHaveLength(3);
 	expect(readFileSync(usageLog, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)).filter((record) => record.type === "lane").map((lane: any) => lane.query_index)).toEqual([0, 1, 2]);
@@ -110,7 +111,7 @@ it("bounds query fanout at one serial request stream per backend and attributes 
 
 it("validates query, discussions and metadata budgets before spending any request", async () => {
 	const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
-	const tool = createWebSearchTool({ exaApiKey: "fixture-secret-e-123456" });
+	const tool = createWebSearchTool({ credentials: keys({ exa: "fixture-secret-e-123456" }) });
 	for (const input of [{ query: "x", queries: ["y"] }, { query: "x", discussions: { platform: "x" } }, { query: "x", discussions: { platform: "reddit", type: "stories" } }, { queries: ["x".repeat(1900), "y".repeat(1900)], max_chars: 2000 }, { query: "x", include_domains: ["https://docs.example/"] }]) await expect(invoke(tool, input)).rejects.toThrow();
 	expect(fetch).not.toHaveBeenCalled();
 });

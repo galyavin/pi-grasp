@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { DocumentStore } from "../src/documents.js";
 import { createWebSearchTool } from "../src/web.js";
+import { keys } from "./keys.js";
 
 // Every provider dispatch in this file is replaced before tool construction.
 vi.mock("../src/provider-http.js", () => ({
@@ -13,7 +14,7 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 const fakeKey = "audit-synthetic-key-4827";
 // The keyless lane has its own tests; here only the paid dispatch is counted.
-const options = { exaApiKey: fakeKey, tavilyApiKey: fakeKey, braveApiKey: fakeKey, parallelApiKey: fakeKey, allowDuckDuckGo: false };
+const options = { credentials: keys({ exa: fakeKey, tavily: fakeKey, brave: fakeKey, parallel: fakeKey }), allowDuckDuckGo: false };
 const logDirectory = mkdtempSync(join(tmpdir(), "t18-robust-"));
 afterAll(() => rmSync(logDirectory, { recursive: true, force: true }));
 const laneLog = (path: string): any[] => readFileSync(path, "utf8").split("\n").filter(Boolean).map(line => JSON.parse(line)).filter(record => record.type === "lane");
@@ -46,7 +47,7 @@ describe("generated batched search journeys", () => {
 		});
 		vi.stubGlobal("fetch", dispatch);
 		const usageLog = join(logDirectory, `u-${seed}.jsonl`);
-		const result = await execute(createWebSearchTool({ exaApiKey: fakeKey, tavilyApiKey: fakeKey, allowDuckDuckGo: false, usageLog }, store), {
+		const result = await execute(createWebSearchTool({ credentials: keys({ exa: fakeKey, tavily: fakeKey }), allowDuckDuckGo: false, usageLog }, store), {
 			queries, limit, max_chars: budget, snippet_chars: snippetBudget,
 			include_domains: ["allowed.test"], exclude_domains: ["blocked.allowed.test"], freshness: "week",
 		});
@@ -99,7 +100,7 @@ describe("provider failure shapes and pre-dispatch rejection", () => {
 	it.each(providers.flatMap(provider => ["malformed", "null", "missing", "wrong_array", "no_usable_urls"].map(shape => ({ provider, shape }))))("refuses $provider $shape as an answer", async ({ provider, shape }) => {
 		const payload = shape === "malformed" ? '{"broken":' : JSON.stringify(shape === "null" ? null : shape === "missing" ? {} : provider === "brave" ? { web: { results: shape === "wrong_array" ? {} : [{ url: 2 }] } } : { results: shape === "wrong_array" ? {} : [{ url: 2 }] });
 		const dispatch = vi.fn(async () => new Response(payload)); vi.stubGlobal("fetch", dispatch);
-		const result = await execute(createWebSearchTool({ [`${provider}ApiKey`]: fakeKey, allowDuckDuckGo: false }), { query: "q" }).catch(error => error);
+		const result = await execute(createWebSearchTool({ credentials: keys({ [provider]: fakeKey }), allowDuckDuckGo: false }), { query: "q" }).catch(error => error);
 		expect(result).toBeInstanceOf(Error);
 		expect(result.message).toBe("search is temporarily unavailable; retry after 30 s");
 		expect(result.message).not.toContain(fakeKey);
