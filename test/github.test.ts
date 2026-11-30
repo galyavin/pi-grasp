@@ -654,20 +654,17 @@ describe("github_search fixed acquisition and contract", () => {
 		await nextOrganism.stop();
 	});
 
-	it("fails mixed-address admission before opening a socket", async () => {
+	it.each([
+		["mixed", [{ address: "8.8.8.8", family: 4 as const }, { address: "127.0.0.1", family: 4 as const }]],
+		["non-public", [{ address: "127.0.0.1", family: 4 as const }]],
+	])("fails %s-address admission before opening a socket", async (_kind, answers) => {
 		const controlled = await fixture([]);
 		const port = new URL(controlled.origin).port;
-		const origin = `http://github.fixture.test:${port}`;
 		const runtime = new GitHubSearchRuntime(
 			{},
 			{
-				origin,
-				publicWebTestPolicy: {
-					lookup: async () => [
-						{ address: "8.8.8.8", family: 4 },
-						{ address: "127.0.0.1", family: 4 },
-					],
-				},
+				origin: `http://github.fixture.test:${port}`,
+				publicWebTestPolicy: { lookup: async () => answers },
 			},
 		);
 		const response = await runtime.search({ legs: [leg()] });

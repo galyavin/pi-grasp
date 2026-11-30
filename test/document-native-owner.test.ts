@@ -404,6 +404,6 @@ test("retained-file and layout calls share the helper boundary and private launc
 	await expect(file).resolves.toMatchObject({ total_pages: 1 }); await expect(access(copied)).rejects.toThrow();
 	const layout = watch(owner.layout(source, 1)); const second = await started(1);
 	expect(second.child.launch()).toMatchObject({ executable: "/fixture/bin/layout-python", env: { HF_HUB_OFFLINE: "1", HF_HOME: "/fixture/models" } });
-	second.child.stdout.write(JSON.stringify({ page: 1, profile: owner.layoutProfile, coordinate_system: "pdf_canvas_top_left", width: 100, height: 100, blocks: [], reading_order: [], warnings: [] })); second.child.settle();
+	second.child.stdout.write(JSON.stringify({ page: 1, profile: owner.layoutProfile, coordinate_system: "pdf_canvas_top_left", width: 100, height: 100, blocks: [], warnings: [] })); second.child.settle();
 	await expect(layout).resolves.toMatchObject({ page: 1 });
 });

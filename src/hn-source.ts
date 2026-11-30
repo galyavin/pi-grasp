@@ -1,7 +1,7 @@
 import { load, type CheerioAPI } from "cheerio";
 import { Acquisition, sourceText } from "./acquisition.js";
 import { htmlBody } from "./html-body.js";
-import { recordDocument, type SourceRecord } from "./source-records.js";
+import { declaredDate, FRESHNESS_DAYS, recordDocument, recordMissingContext, type SourceRecord } from "./source-records.js";
 import type { DocumentInput } from "./documents.js";
 import { providerDateEvidence } from "./date-evidence.js";
 
@@ -79,7 +79,7 @@ export async function searchHN(query: string, selection: HNSelection, limit: num
 		const url = new URL('https://hn.algolia.com/api/v1/search');
 		url.searchParams.set('query', query); url.searchParams.set('tags', selection.type === 'stories' ? 'story' : 'comment');
 		url.searchParams.set('hitsPerPage', String(limit)); url.searchParams.set('page', String(page));
-		if (freshness) url.searchParams.set('numericFilters', `created_at_i>=${now - ({ day: 1, week: 7, month: 30, year: 365 }[freshness]) * 86400},created_at_i<=${now}`);
+		if (freshness) url.searchParams.set('numericFilters', `created_at_i>=${now - FRESHNESS_DAYS[freshness] * 86400},created_at_i<=${now}`);
 		let parsed;
 		try { parsed = parseHNSearch(JSON.parse(await sourceText(await scope.fetch(url.href, { headers: { accept: 'application/json' } }))), selection.type, page); }
 		catch (error) { if (!records.length || scope.signal.aborted) throw error; incomplete = true; break; }
@@ -143,7 +143,7 @@ export function parseHNPage(html: string, page: string, targetId = hnItemId(page
 		return [{ id: 'hn_' + id, url: permalink(id), kind, representation: 'hn_html', text,
 			...(authoredTitle ? { title: authoredTitle.slice(0, 300) } : {}), ...(author ? { author: author.slice(0, 100) } : {}),
 			...(parent ? { parent_id: 'hn_' + parent } : {}), ...(thread ? { thread_id: 'hn_' + thread } : {}),
-			...(declared ? { date_evidence: [{ kind: 'published', field: 'hn.age.title', value: declared.slice(0, 100), ...(declared.length > 100 ? { truncated: true as const } : {}) }] } : {}) }];
+			...(declared ? { date_evidence: [declaredDate('published', 'hn.age.title', declared)] } : {}) }];
 	});
 	let article: string | undefined, next: string | undefined;
 	try { const href = title.find('a').first().attr('href'); if (href) { const url = new URL(href, page); if (/^https?:$/.test(url.protocol) && !url.username && !url.password && url.href !== permalink(pageId)) article = url.href; } } catch {}
@@ -183,8 +183,7 @@ export async function readHN(url: string, scope: Acquisition): Promise<DocumentI
 	const ids = new Set(source.records!.map(r => r.id));
 	source.metadata.observed_records = new Set(records.map(r => r.id)).size;
 	source.metadata.returned_records = ids.size;
-	source.metadata.missing_parent_ids = [...new Set(source.records!.flatMap(r => r.parent_id && !ids.has(r.parent_id) ? [r.parent_id] : []))];
-	source.metadata.missing_thread_ids = [...new Set(source.records!.flatMap(r => r.thread_id && !ids.has(r.thread_id) ? [r.thread_id] : []))];
+	recordMissingContext(source, ids);
 	if (articles.size) source.metadata.article_urls = [...articles];
 	for (const article of articles) if (!source.links!.some(link => link.url === article)) {
 		const link = { url: article, text: 'Original article', kind: 'link' as const };

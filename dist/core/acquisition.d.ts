@@ -1,3 +1,5 @@
+/** Browser-like user agent for public page and Reddit requests. */
+export declare const BROWSER_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36";
 /** One tool invocation owns the total, including pagination and context lookups. */
 export declare class Acquisition {
     readonly signal: AbortSignal;

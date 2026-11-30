@@ -1,5 +1,16 @@
 import type { DocumentInput, SourceSpan } from "./documents.js";
 import type { DateEvidence } from "./date-evidence.js";
+/** Search freshness windows in days. */
+export declare const FRESHNESS_DAYS: {
+    readonly day: 1;
+    readonly week: 7;
+    readonly month: 30;
+    readonly year: 365;
+};
+/** One declared date, clipped to 100 characters. */
+export declare function declaredDate(kind: DateEvidence["kind"], field: string, value: string): DateEvidence;
+/** Parent and thread ids that records cite but the returned document does not contain. */
+export declare function recordMissingContext(source: DocumentInput, ids: Set<string>): void;
 /** An observed record, not a claim that its content is true or current. */
 export interface SourceRecord {
     id: string;

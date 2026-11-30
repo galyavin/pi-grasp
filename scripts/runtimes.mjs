@@ -24,14 +24,7 @@ function clean() {
 			removeIfEmpty(revisions);
 		}
 		removeIfEmpty(generations);
-		const selection = enabled(name);
-		for (const legacy of directories(component).filter(value => value !== "generations")) {
-			const directory = join(component, legacy);
-			// Legacy releases recorded opt-in only after completing setup. They
-			// did not record settlement by generation, so leave unknown copies.
-			if (selection && legacy === (name === "documents" ? paths.documentIdentity : paths.chromiumIdentity) && !selection.generations) rmSync(directory, { recursive: true });
-			else preserved.push(directory);
-		}
+		for (const unknown of directories(component).filter(value => value !== "generations")) preserved.push(join(component, unknown));
 		rmSync(featurePath(name), { force: true });
 		removeIfEmpty(component);
 	}

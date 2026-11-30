@@ -13,6 +13,9 @@ export declare function assertPublicUrlShape(url: URL): void;
 /** Reject visibly local provider targets; provider DNS and redirects are not observable here. */
 export declare function assertPublicProviderUrl(url: URL): void;
 export declare function wasNeverSent(error: unknown): boolean;
+/** A destination refused by public-address admission (mixed or non-public DNS answers). */
+export declare class PublicAddressRefusal extends Error {
+}
 export declare class PublicConnectionGuard {
     private readonly testPolicy?;
     constructor(testPolicy?: PublicWebTestPolicy | undefined);

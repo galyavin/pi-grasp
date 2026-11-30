@@ -14,7 +14,7 @@ npm test           # Vitest, then Node integration tests against dist/core/
 npm run test:packed  # install the packed archive into a temporary Pi profile
 ```
 
-Without those runtimes, about 36 browser and PDF tests fail rather than skip. Commit the regenerated `dist/core/`, because Pi loads it from Git installs. For C or Go changes, follow [native/README.md](native/README.md).
+Without those runtimes, browser and PDF tests fail rather than skip. Commit the regenerated `dist/core/`, because Pi loads it from Git installs. For C or Go changes, follow [native/README.md](native/README.md).
 
 ## Pull requests
 

@@ -32,5 +32,6 @@ For focused checks, use `npx vitest run test/tool-loading.test.ts test/tool-load
 | `src/runtime-paths.ts`, `scripts/runtime-setup.mjs`, `scripts/runtime-readiness.mjs`, `scripts/runtimes.mjs` | Runtime selection, setup, readiness and cleanup. |
 | `src/document-store-paths.ts` | Durable library default. |
 | `src/native-locks.ts`, `src/windows-owner.ts`, `native/` | Prebuilt locking and Windows process ownership. |
+| `src/usage-log.ts` | Local provider usage records. |
 
 Run `npm run build` after changing bundled source, Python, setup scripts or runtime dependencies. Commit the regenerated `dist/core/` because Pi loads it from Git installs. Add new bundled modules to `scripts/sync-core.mjs`. For C or Go changes, [rebuild the prebuilds first](../native/README.md). After changing `python/requirements.txt`, run `npm run install:documents` before checking PDF behavior.

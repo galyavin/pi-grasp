@@ -8,7 +8,7 @@ import { openDocumentFile } from "./document-input.js";
 import { prepareHtml } from "./documents.js";
 import { reduceDocument } from "./web.js";
 import { disposePublicResponse, assertPublicUrlShape } from "./public-web.js";
-import { rankFocusPassagesBounded, assertFocusQueryBounds, supportsFocusQuery, focusPreview } from "./document-focus.js";
+import { rankFocusPassagesBounded, assertFocusQueryBounds, supportsFocusQuery, focusPreview, escapeRegExp } from "./document-focus.js";
 import { normalizedVector, documentViewAuthority } from "./document-embedding.js";
 import { passageRanges, validateLayout, structureUnits, structureIdentity, blockText, blockHeaders, relatedBlocks, sectionBlocks, documentEmbeddingInput, textPrefix } from "./document-layout.js";
 import { nativeLocks } from "./native-locks.js";
@@ -109,7 +109,7 @@ export class DocumentLibrary {
         this.lifetime.abort(new Error("document library stopped"));
         await Promise.allSettled([...this.active]);
         for (const release of [...this.cleanup])
-            await this.releaseCustody(release);
+            await this.maintenance(release);
     }
     async maintenance(work) {
         try {
@@ -121,7 +121,6 @@ export class DocumentLibrary {
             throw error;
         }
     }
-    releaseCustody(release) { return this.maintenance(release); }
     async custody(name, mode, signal, deadline, opportunistic = false) {
         const file = await open(join(this.root, name), constants.O_CREAT | constants.O_RDWR | (constants.O_NOFOLLOW ?? 0), 0o600);
         let held = false, unlocked = false, closed = false;
@@ -179,8 +178,7 @@ export class DocumentLibrary {
         }
         if (catalog.version !== 1)
             throw new Error("unsupported document store format");
-        this.references(catalog);
-        return catalog;
+        return { catalog, referenced: this.references(catalog) };
     }
     references(catalog) {
         const referenced = new Set();
@@ -217,17 +215,6 @@ export class DocumentLibrary {
             if (!directory.isDirectory() || process.getuid && (directory.uid !== process.getuid() || (directory.mode & 0o077)))
                 throw new Error("document store must be a private directory owned by the current user (mode 0700)");
             this.root = await realpath(this.root);
-            for (const name of [".owner", ".recovery"]) {
-                try {
-                    await lstat(join(this.root, name));
-                }
-                catch (error) {
-                    if (error.code === "ENOENT")
-                        continue;
-                    throw error;
-                }
-                throw new Error("obsolete document custody marker: Stop all old consumers and verify retirement before removing .owner/.recovery and restarting");
-            }
             let writer, evidence;
             try {
                 if (mode !== "read")
@@ -235,7 +222,7 @@ export class DocumentLibrary {
                 if (mode !== "write")
                     evidence = await this.custody(".evidence.lock", mode === "read" ? "shnb" : "exnb", combined, deadline);
                 combined.throwIfAborted();
-                const catalog = await this.committed();
+                const { catalog, referenced } = await this.committed();
                 if (mode !== "read") {
                     this.catalog = catalog;
                     this.accountedBytes = undefined;
@@ -246,7 +233,6 @@ export class DocumentLibrary {
                     const gc = evidence ?? await this.custody(".evidence.lock", "exnb", combined, deadline, true);
                     if (gc)
                         try {
-                            const referenced = this.references(catalog);
                             const garbage = (await readdir(this.root)).filter(name => OWNED_DATA.test(name) && !referenced.has(name));
                             await this.maintenance(async () => {
                                 for (const name of garbage)
@@ -260,7 +246,7 @@ export class DocumentLibrary {
                                 if (this.cleanup.size)
                                     this.cleanup.add(gc);
                                 else
-                                    await this.releaseCustody(gc);
+                                    await this.maintenance(gc);
                             }
                         }
                 }
@@ -278,11 +264,11 @@ export class DocumentLibrary {
                 else {
                     try {
                         if (evidence)
-                            await this.releaseCustody(evidence);
+                            await this.maintenance(evidence);
                     }
                     finally {
                         if (writer)
-                            await this.releaseCustody(writer);
+                            await this.maintenance(writer);
                     }
                 }
             }
@@ -295,11 +281,6 @@ export class DocumentLibrary {
         const value = JSON.parse(raw);
         Object.setPrototypeOf(value.preparations, null);
         Object.setPrototypeOf(value.sources, null);
-        // Existing byte IDs, extraction revisions and index files remain unchanged.
-        for (const source of Object.values(value.sources)) {
-            source.origins ??= [...new Set([source.url, ...source.aliases].filter((v) => !!v))].map(location => ({ kind: "url", location, captured_at: source.acquired_at }));
-            source.layouts ??= {};
-        }
         return value;
     }
     async ownedPath(name) {
@@ -962,9 +943,7 @@ export class DocumentLibrary {
             ...sectionBlocks(block, layout).reverse().map(b => ({ id: b.id, kind: b.kind, text: blockText(b), provenance: b.provenance, relation: "section" })),
             ...relatedBlocks(block, layout).filter(b => !block.section_ids?.includes(b.id)).map(b => ({ id: b.id, kind: b.kind, text: blockText(b), provenance: b.provenance, relation: "associated" })),
         ];
-        let text = body.slice(start, Math.min(body.length, start + (dependencies.length ? Math.min(budget, Math.max(500, (anchor.end ?? start + 1800) - start)) : budget)));
-        if (/[\uD800-\uDBFF]/.test(text.at(-1) ?? ""))
-            text = text.slice(0, -1);
+        const text = textPrefix(body.slice(start), dependencies.length ? Math.min(budget, Math.max(500, (anchor.end ?? start + 1800) - start)) : budget);
         let remaining = budget - text.length;
         const related = dependencies.map(part => {
             const value = textPrefix(part.text, remaining);
@@ -1042,8 +1021,7 @@ export class DocumentLibrary {
             for (const f of page?.fragments ?? [])
                 if (f.end > start && f.start < limit)
                     text += (await this.readOwned(f.file)).slice(Math.max(0, start - f.start), Math.min(f.end, limit) - f.start);
-            if (text && /[\uD800-\uDBFF]/.test(text.at(-1)))
-                text = text.slice(0, -1);
+            text = textPrefix(text, text.length);
             const end = start + text.length;
             const anchor = page ? { source_id: source.id, revision: page.revision, page: number, start, end, unit: "utf16" } : undefined;
             const additionalPages = [];
@@ -1060,8 +1038,7 @@ export class DocumentLibrary {
                         break;
                     body += (await this.readOwned(fragment.file)).slice(0, remaining - body.length);
                 }
-                if (/[\uD800-\uDBFF]/.test(body.at(-1) ?? ""))
-                    body = body.slice(0, -1);
+                body = textPrefix(body, body.length);
                 remaining -= body.length;
                 const location = { source_id: source.id, revision: extra.revision, page: n, start: 0, end: body.length, unit: "utf16" };
                 additionalPages.push({ page: n, text: body, anchor: location, method: extra.method, warnings: extra.warnings, page_text_complete: extra.complete, ...(body.length < extra.retained_chars ? { next_anchor: { ...location, start: body.length, end: undefined } } : {}) });
@@ -1125,7 +1102,7 @@ export class DocumentLibrary {
             const textBlockLimit = 20_000 - visuals.length;
             const vectorProfile = mode === "semantic" || mode === "hybrid" ? this.embedding?.profile : undefined;
             const textSources = mode === "visual" && !explicitFallback ? [] : sources;
-            const literal = mode === "literal" ? new RegExp(input.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu") : undefined;
+            const literal = mode === "literal" ? new RegExp(escapeRegExp(input.query), "giu") : undefined;
             textScan: for (const source of textSources)
                 for (const page of Object.values(source.pages)) {
                     if (mode === "visual" && visualCovers(source, page.page))

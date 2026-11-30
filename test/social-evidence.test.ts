@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Acquisition, sourceText } from '../src/acquisition.js';
 import { DocumentStore } from '../src/documents.js';
 import { recordDocument } from '../src/source-records.js';
-import { parseRedditComments, parseRedditFeed, parseRedditSearch, readReddit, redditBody } from '../src/reddit-source.js';
+import { parseRedditComments, parseRedditFeed, parseRedditSearch, readReddit } from '../src/reddit-source.js';
+import { htmlBody } from '../src/html-body.js';
 import { parseXRecords, readX, searchX } from '../src/x-source.js';
 import { createWebReadTool, createWebSearchTool } from '../src/web.js';
 
@@ -81,7 +82,7 @@ describe('Reddit discovery and exact public records', () => {
 		expect(feed[0]!.text).toContain('> Quote');
 		expect(feed[0]!.date_evidence?.map(d => d.kind)).toEqual(['published', 'modified']);
 		expect(feed[0]!.parent_id).toBeUndefined();
-		expect(redditBody('<p>Before <code>item()</code> after</p>')).toBe('Before `item()` after');
+		expect(htmlBody('<p>Before <code>item()</code> after</p>')).toBe('Before `item()` after');
 	});
 	it('separates post and comment search markup; a challenge is not an empty answer', () => {
 		const ctx = JSON.stringify({ action_info: { type: 'comment' }, comment: { id: 't1_target1' }, post: { title: 'Topic' } }).replaceAll('"', '&quot;');

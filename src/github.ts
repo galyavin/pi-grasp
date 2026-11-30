@@ -5,10 +5,12 @@ import { rootCertificates } from "node:tls";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import {
+	PublicAddressRefusal,
 	PublicConnectionGuard,
 	type PublicWebTestPolicy,
 	type ResolvedAddress,
 } from "./public-web.js";
+import { admittedPublicToken } from "./github-read.js";
 
 const CLOSED = { additionalProperties: false } as const;
 const GITHUB_ORIGIN = "https://api.github.com";
@@ -592,10 +594,6 @@ async function witnessResponseClosed(response: Response): Promise<void> {
 	await new Promise<void>((resolve) => {
 		const closed = () => resolve();
 		message.once("close", closed);
-		if (message.closed) {
-			message.off("close", closed);
-			resolve();
-		}
 	});
 }
 
@@ -1274,13 +1272,13 @@ export class GitHubSearchRuntime {
 		callSignal?: AbortSignal,
 	): Promise<GitHubSearchResponse> {
 		if (!this.active && this.resolveToken) {
-            let next: string | undefined;
-            try { next = this.resolveToken(); if (next !== undefined && (!next.trim() || Buffer.byteLength(next) > 8192 || /[\0-\x1f\x7f]/.test(next))) throw new Error(); }
-            catch { throw new Error("Admitted public GitHub credential is unavailable or invalid"); }
-            if (next !== this.token) { this.exhaustedByResource.clear(); this.exhaustedWithoutResource.clear(); }
-            this.token = next;
-        }
-        const access = accessFor(request.legs, Boolean(this.token));
+			let next: string | undefined;
+			try { next = admittedPublicToken(this.resolveToken()); }
+			catch { throw new Error("Admitted public GitHub credential is unavailable or invalid"); }
+			if (next !== this.token) { this.exhaustedByResource.clear(); this.exhaustedWithoutResource.clear(); }
+			this.token = next;
+		}
+		const access = accessFor(request.legs, Boolean(this.token));
 		const duplicateIds = new Set<string>();
 		const seenIds = new Set<string>();
 		for (const leg of request.legs) {
@@ -1471,7 +1469,7 @@ export class GitHubSearchRuntime {
 					"ambiguous_refusal",
 					"GitHub redirect was refused",
 					observedAt,
-					hasRate(rate) ? rate : undefined,
+					observedRate,
 				);
 			}
 			if (response.status !== 200) {
@@ -1488,7 +1486,7 @@ export class GitHubSearchRuntime {
 						"response_too_large",
 						"GitHub response exceeded the body ceiling",
 						observedAt,
-						hasRate(rate) ? rate : undefined,
+						observedRate,
 					);
 				}
 				throw error;
@@ -1503,7 +1501,7 @@ export class GitHubSearchRuntime {
 						error.code,
 						error.message,
 						observedAt,
-						hasRate(rate) ? rate : undefined,
+						observedRate,
 					);
 				}
 				throw new GitHubFailure(
@@ -1511,7 +1509,7 @@ export class GitHubSearchRuntime {
 					"backend_schema_changed",
 					"GitHub success schema changed",
 					observedAt,
-					hasRate(rate) ? rate : undefined,
+					observedRate,
 				);
 			}
 			const nextPage = validatedNextPage(
@@ -1589,11 +1587,7 @@ export class GitHubSearchRuntime {
 			selected = await this.guard.resolve(url, signal);
 		} catch (error) {
 			if (signal.aborted) throw new RequestCancelled("request cancelled");
-			const message = error instanceof Error ? error.message : String(error);
-			if (
-				message.includes("mixed public and private answers") ||
-				message.includes("destination is not publicly routable")
-			) {
+			if (error instanceof PublicAddressRefusal) {
 				throw new GitHubFailure(
 					"failed",
 					"public_policy_violation",

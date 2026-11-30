@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { observeNativeFrames, joinExactNativeJob, protectedNativeScratch } from "./document-worker.js";
 import { fileURLToPath } from "node:url";
@@ -26,6 +27,9 @@ export function browserExecutableAt(directory = runtimePaths().chromium) {
 const PLAYWRIGHT_PACKAGE = require.resolve("playwright/package.json");
 const INSTALL_COMMAND = "npm run install:chromium";
 const BROWSER_CLOSE_DEADLINE_MS = 5000;
+// Healthy custody only remembers owned groups; markers find them again at retirement.
+// Every owned group exists before startup ends, which takes its own observation.
+const HEALTHY_OBSERVATION_MS = 5000;
 const NAVIGATION_TIMEOUT_MS = 8_000;
 const MINIMUM_DWELL_MS = 3_000;
 const SAMPLE_INTERVAL_MS = 250;
@@ -161,7 +165,11 @@ async function browserRows() {
         return { pid: Number(m[1]), group: Number(m[2]), birth: m[3], state: m[4], command: m[5] };
     });
 }
-const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+/** Playwright's server endpoint must be plain ws: on loopback with a port and nothing else. */
+function localWsEndpoint(value) {
+    const url = new URL(value);
+    return url.protocol === "ws:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1") && !!url.port && !url.username && !url.password && !url.search && !url.hash;
+}
 /** Entire private Job owns Node + supported launchServer on Windows. No taskkill
  * or leader event is authority; helper close (all pipes) plus exact empty Job is.
  * Protocol contacts do not constitute native Windows qualification. */
@@ -220,8 +228,7 @@ chromium.launchServer(config).then(s=>{process.stdout.write(JSON.stringify({wsEn
             const text = pending.toString("utf8"), frame = JSON.parse(text);
             if (lf !== pending.length - 1 || !Buffer.from(text).equals(pending) || text !== JSON.stringify({ wsEndpoint: frame.wsEndpoint }) + "\n" || Object.keys(frame).join(",") !== "wsEndpoint" || typeof frame.wsEndpoint !== "string")
                 throw new Error();
-            const url = new URL(frame.wsEndpoint);
-            if (url.protocol !== "ws:" || url.hostname !== "localhost" && url.hostname !== "127.0.0.1" || !url.port || url.username || url.password || url.search || url.hash)
+            if (!localWsEndpoint(frame.wsEndpoint))
                 throw new Error();
             endpoint = frame.wsEndpoint;
             pending = Buffer.alloc(0);
@@ -342,7 +349,8 @@ chromium.launchServer(config).then(s=>{
     }
     if (child.pid !== undefined)
         groups.add(child.pid);
-    const retire = () => { retiring = true; };
+    let wake;
+    const retire = () => { retiring = true; wake?.(); };
     const aborted = () => { retire(); startupReject(signal?.reason ?? new Error("browser startup cancelled")); };
     child.once("close", code => {
         pipesClosed = true;
@@ -369,8 +377,7 @@ chromium.launchServer(config).then(s=>{
             const frame = JSON.parse(pending);
             if (typeof frame.wsEndpoint !== "string" || pending !== JSON.stringify({ wsEndpoint: frame.wsEndpoint }) + "\n")
                 throw new Error("invalid browser startup frame");
-            const url = new URL(frame.wsEndpoint);
-            if (url.protocol !== "ws:" || url.hostname !== "localhost" && url.hostname !== "127.0.0.1" || !url.port || url.username || url.password || url.search || url.hash)
+            if (!localWsEndpoint(frame.wsEndpoint))
                 throw new Error("invalid browser local WS endpoint");
             endpoint = frame.wsEndpoint;
             startupResolve();
@@ -446,7 +453,10 @@ chromium.launchServer(config).then(s=>{
                 if (error instanceof Error && error.message.includes("identity changed"))
                     observationFailure = error;
             }
-            await delay(25);
+            if (retiring)
+                await delay(25);
+            else
+                await new Promise(resolve => { const timer = setTimeout(resolve, HEALTHY_OBSERVATION_MS); wake = () => { clearTimeout(timer); resolve(); }; });
         }
     };
     void loop();
@@ -682,11 +692,6 @@ export class WebRuntime {
         const server = await startOwnedBrowser(this.executablePath, this.nativeOwnerHelperPath, this.budgets.startupTimeoutMs, undefined, () => this.checkLaunchAdmission());
         this.server = server;
         this.child = server.process();
-        if (!this.child) {
-            await server.kill().catch(() => undefined);
-            this.server = undefined;
-            throw new Error("local browser launch exposed no process witness");
-        }
         try {
             await this.instrumentation?.pauseAt?.("launch");
             const browser = await chromium.connect(server.wsEndpoint(), {

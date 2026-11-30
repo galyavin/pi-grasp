@@ -81,16 +81,8 @@ export declare function reduceDocument(html: string): string;
 export interface DocumentHeading {
     level: number;
     title: string;
-    offset: number;
 }
 export declare function readHeadings(text: string): DocumentHeading[];
-/** The sections whose heading matches, each running to the next peer heading. */
-export declare function findSections(text: string, query: string, budget: number, from?: number): {
-    matches: number;
-    returned: number;
-    truncated: boolean;
-    text: string;
-};
 /**
  * DuckDuckGo's keyless HTML endpoint wraps outbound links in a redirector.
  * Recover the real target so results are directly usable by `web_read`.
@@ -149,10 +141,6 @@ export declare function createWebSearchTool(options?: WebToolOptions, store?: Do
     max_chars: Type.TOptional<Type.TInteger>;
     limit: Type.TOptional<Type.TInteger>;
 }>, unknown, any> & import("@earendil-works/pi-coding-agent").ToolDefinition<any, any, any>;
-export declare function parseRedditAtom(raw: string): {
-    text: string;
-    returnedComments: number;
-};
 export type PdfExtractor = Pick<DocumentWorker, "extract">;
 export declare function createWebReadTool(renderer?: RenderedAcquirer, fetchImpl?: FetchByUrl, store?: DocumentStore, pdf?: PdfExtractor, githubRead?: ((url: string, signal?: AbortSignal) => Promise<GitHubDocument | undefined>) | undefined, options?: Pick<WebToolOptions, "exaApiKey" | "credentials" | "exaContentsEndpoint" | "x" | "usageLog">, library?: Pick<DocumentLibrary, "read">): import("@earendil-works/pi-coding-agent").ToolDefinition<Type.TObject<{
     url: Type.TOptional<Type.TString>;

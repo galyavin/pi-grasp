@@ -76,7 +76,6 @@ export declare class DocumentLibrary {
     hasActiveEffect(): boolean;
     stop(): Promise<void>;
     private maintenance;
-    private releaseCustody;
     private custody;
     private committed;
     private references;

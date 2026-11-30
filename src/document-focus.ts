@@ -1,4 +1,8 @@
+import { setImmediate } from "node:timers/promises";
 import { rankPassages, terms } from "./relevance.js";
+
+/** A pattern source that matches value literally. */
+export const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Focus-only query units: keep each Han run literal, without segmentation. */
 function focusQuery(query: string): { han: string[]; native: string } {
@@ -49,7 +53,7 @@ export function focusHitOffset(body: string, query: string): number | undefined 
 		const index = body.indexOf(unit);
 		if (index >= 0 && (offset === undefined || index < offset)) offset = index;
 	}
-	// Match whole native words exactly as documents.ts did. Folding individual
+	// Match whole native words. Folding individual
 	// words preserves source indices even when lowercasing expands a character.
 	for (const match of body.matchAll(/[\p{L}\p{N}_]+/gu)) {
 		if (terms(match[0]).some((word) => words.has(word))) {
@@ -60,7 +64,7 @@ export function focusHitOffset(body: string, query: string): number | undefined 
 	return offset;
 }
 
-/** Retained-corpus ranking yields between bounded batches; legacy short-read ranking stays unchanged. */
+/** Retained-corpus ranking yields between bounded batches; short-read ranking (rankFocusPassages) does not. */
 export function assertFocusQueryBounds(query: string): void {
 	if (!supportsFocusQuery(query)) throw new Error("document_lexical_query_limit: use literal or semantic mode for more than 64 distinct Han query units");
 }
@@ -69,7 +73,7 @@ export function supportsFocusQuery(query: string): boolean { return focusQuery(q
 /** Keep the match and its neighboring text in an ordinary preview budget. */
 export function focusPreview(body: string, query: string, limit: number): string {
 	if (body.length <= limit) return body;
-	const phrase = new RegExp(query.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "iu").exec(body);
+	const phrase = new RegExp(escapeRegExp(query.trim()), "iu").exec(body);
 	const match = phrase?.[0] ? phrase.index : focusHitOffset(body, query) ?? 0;
 	const left = Math.min(Math.floor(limit / 3), Math.max(0, limit - (phrase?.[0].length ?? 0)));
 	let start = Math.max(0, Math.min(match - left, body.length - limit));
@@ -83,7 +87,6 @@ export async function rankFocusPassagesBounded(passages: Array<{ text: string; h
 	const wordIndex = new Map(words.map((word, i) => [word, i]));
 	const dfNative = new Uint32Array(words.length), dfHan = new Uint32Array(han.length);
 	const rows: Array<{ native: Uint32Array; han: Uint32Array; length: number; nativeHeading: boolean; hanHeading: boolean }> = [];
-	const { setImmediate } = await import("node:timers/promises");
 	let totalLength = 0;
 	for (let i = 0; i < passages.length; i++) {
 		if (i % 32 === 0) { await setImmediate(); if (signal.aborted) break; }

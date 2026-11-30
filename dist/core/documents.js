@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { AsyncLocalStorage } from "node:async_hooks";
 import { load } from "cheerio";
 import { terms } from "./relevance.js";
+import { escapeRegExp } from "./document-focus.js";
 import { declaredLinks, hasDeclaredRelation } from "./declared-links.js";
 import { pageMetadata } from "./page-metadata.js";
 import { parseSitemap, mergeSitemapLink } from "./sitemaps.js";
@@ -346,7 +347,7 @@ function selectionInput(input) {
 }
 /** Literal matching uses original UTF-16 indices, including when case folding changes string length. */
 function bodyMatches(doc, query, caseSensitive) {
-    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), caseSensitive ? "gu" : "giu");
+    const pattern = new RegExp(escapeRegExp(query), caseSensitive ? "gu" : "giu");
     const at = (offset) => {
         let low = 0, high = doc.units.length;
         while (low < high) {

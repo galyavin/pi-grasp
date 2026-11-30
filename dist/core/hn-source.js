@@ -1,7 +1,7 @@
 import { load } from "cheerio";
 import { Acquisition, sourceText } from "./acquisition.js";
 import { htmlBody } from "./html-body.js";
-import { recordDocument } from "./source-records.js";
+import { declaredDate, FRESHNESS_DAYS, recordDocument, recordMissingContext } from "./source-records.js";
 import { providerDateEvidence } from "./date-evidence.js";
 const ORIGIN = 'https://news.ycombinator.com';
 const numeric = (id) => !!id && /^[1-9]\d{0,24}$/.test(id);
@@ -101,7 +101,7 @@ export async function searchHN(query, selection, limit, scope, freshness) {
         url.searchParams.set('hitsPerPage', String(limit));
         url.searchParams.set('page', String(page));
         if (freshness)
-            url.searchParams.set('numericFilters', `created_at_i>=${now - ({ day: 1, week: 7, month: 30, year: 365 }[freshness]) * 86400},created_at_i<=${now}`);
+            url.searchParams.set('numericFilters', `created_at_i>=${now - FRESHNESS_DAYS[freshness] * 86400},created_at_i<=${now}`);
         let parsed;
         try {
             parsed = parseHNSearch(JSON.parse(await sourceText(await scope.fetch(url.href, { headers: { accept: 'application/json' } }))), selection.type, page);
@@ -192,7 +192,7 @@ export function parseHNPage(html, page, targetId = hnItemId(page)) {
         return [{ id: 'hn_' + id, url: permalink(id), kind, representation: 'hn_html', text,
                 ...(authoredTitle ? { title: authoredTitle.slice(0, 300) } : {}), ...(author ? { author: author.slice(0, 100) } : {}),
                 ...(parent ? { parent_id: 'hn_' + parent } : {}), ...(thread ? { thread_id: 'hn_' + thread } : {}),
-                ...(declared ? { date_evidence: [{ kind: 'published', field: 'hn.age.title', value: declared.slice(0, 100), ...(declared.length > 100 ? { truncated: true } : {}) }] } : {}) }];
+                ...(declared ? { date_evidence: [declaredDate('published', 'hn.age.title', declared)] } : {}) }];
     });
     let article, next;
     try {
@@ -266,8 +266,7 @@ export async function readHN(url, scope) {
     const ids = new Set(source.records.map(r => r.id));
     source.metadata.observed_records = new Set(records.map(r => r.id)).size;
     source.metadata.returned_records = ids.size;
-    source.metadata.missing_parent_ids = [...new Set(source.records.flatMap(r => r.parent_id && !ids.has(r.parent_id) ? [r.parent_id] : []))];
-    source.metadata.missing_thread_ids = [...new Set(source.records.flatMap(r => r.thread_id && !ids.has(r.thread_id) ? [r.thread_id] : []))];
+    recordMissingContext(source, ids);
     if (articles.size)
         source.metadata.article_urls = [...articles];
     for (const article of articles)

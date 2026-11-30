@@ -17,8 +17,6 @@ export interface LayoutBlock {
 export interface DocumentLayoutPage {
 	page: number; width: number; height: number; coordinate_system: "pdf_canvas_top_left";
 	profile: string; blocks: LayoutBlock[]; warnings: string[];
-	/** Logical body order adds context; it never replaces the retained inventory. */
-	reading_order?: string[];
 }
 export interface StructureAnchor {
 	source_id: string; revision: string; page: number; object_id: string;
@@ -126,7 +124,6 @@ export function validateLayout(value: DocumentLayoutPage, expectedPage: number, 
 		}
 		if (chars > 2000000 || cells > 100000) throw new Error("structure page exceeds supported content bound");
 	}
-	if (value.reading_order !== undefined && (!Array.isArray(value.reading_order) || value.reading_order.length > value.blocks.length || new Set(value.reading_order).size !== value.reading_order.length || value.reading_order.some(id => !ids.has(id)))) throw new Error("invalid reading order");
 	const byId = new Map(value.blocks.map(block => [block.id, block]));
 	for (const block of value.blocks) for (const id of block.section_ids ?? []) if (byId.get(id)?.kind !== "heading") throw new Error("section reference is not a retained heading");
 }

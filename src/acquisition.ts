@@ -2,6 +2,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { fetchPublic, fetchProvider } from "./provider-http.js";
 import { disposePublicResponse, wasNeverSent } from "./public-web.js";
 
+/** Browser-like user agent for public page and Reddit requests. */
+export const BROWSER_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36";
+
 let redditNext = 0;
 let redditCooldown = 0;
 

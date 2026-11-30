@@ -52,7 +52,7 @@ export declare function cleanTransportOwner(owner: BrowserProcessOwner, processE
 export declare function stopBrowserOwner(owner: BrowserProcessOwner, shutdownGraceMs: number, processExitMs: number): Promise<void>;
 export interface OwnedBrowserServer extends BrowserProcessOwner {
     wsEndpoint(): string;
-    process(): ChildProcess | null;
+    process(): ChildProcess;
 }
 export declare function launchOwnedBrowser(executablePath: string, nativeOwnerHelperPath?: string, startupTimeoutMs?: number, signal?: AbortSignal): Promise<OwnedBrowserServer>;
 /** Setup uses exactly the renderer owner and its settlement boundary. */

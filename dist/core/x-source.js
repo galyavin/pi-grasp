@@ -1,5 +1,5 @@
 import { Acquisition, sourceText } from "./acquisition.js";
-import { recordDocument } from "./source-records.js";
+import { declaredDate, FRESHNESS_DAYS, recordDocument } from "./source-records.js";
 import { disposePublicResponse } from "./public-web.js";
 // Current official schema: author_id is an expansion, not a post.fields enum.
 // https://docs.x.com/x-api/posts/search-recent-posts
@@ -53,7 +53,7 @@ export function parseXRecords(payload) {
                 ...(author ? { author: author.slice(0, 100) } : {}), ...(typeof parent === 'string' ? { parent_id: 'x_' + parent } : {}),
                 referenced_ids: references.map((r) => 'x_' + r.id),
                 references: references.filter((r) => ['quoted', 'retweeted', 'replied_to'].includes(r.type)).map((r) => ({ id: 'x_' + r.id, type: r.type })),
-                ...(typeof post.created_at === 'string' ? { date_evidence: [{ kind: 'published', field: 'x.created_at', value: post.created_at.slice(0, 100), ...(post.created_at.length > 100 ? { truncated: true } : {}) }] } : {}) }];
+                ...(typeof post.created_at === 'string' ? { date_evidence: [declaredDate('published', 'x.created_at', post.created_at)] } : {}) }];
     });
     const primaryIds = new Set(main.filter((p) => p && typeof p.id === 'string').map((p) => 'x_' + p.id));
     if (main.length && !records.some(r => primaryIds.has(r.id)))
@@ -93,7 +93,7 @@ export async function searchX(query, limit, scope, config, freshness, pages = 1)
     const key = xCredential(config);
     const records = [];
     let next, incomplete = false;
-    const from = new Date(Date.now() - ({ day: 1, week: 7, month: 30, year: 365 }[freshness ?? 'week']) * 86400000).toISOString();
+    const from = new Date(Date.now() - FRESHNESS_DAYS[freshness ?? 'week'] * 86400000).toISOString();
     for (let page = 0; page < pages && scope.remaining; page++) {
         let payload;
         try {

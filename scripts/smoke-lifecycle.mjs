@@ -44,7 +44,7 @@ try {
 	mkdirSync(project);
 	const archive = execNpm(["pack", "--quiet", "--pack-destination", temp], { cwd: repo, env, encoding: "utf8" }).trim().split(/\r?\n/).at(-1);
 	run("tar", ["-xzf", join(temp, archive), "-C", temp]);
-	writeFileSync(join(sourceRoot, ".gitignore"), "node_modules/\n.document-runtime/\n");
+	writeFileSync(join(sourceRoot, ".gitignore"), "node_modules/\n");
 	run("git", ["init", "-b", "main"], sourceRoot); commit("Initial private fixture");
 	pi("install", source);
 	const target = pi("list").split(/\r?\n/).map(line => line.trim()).find(line => line.startsWith(temp) && /[\\/]git[\\/]/.test(line));

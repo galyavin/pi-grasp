@@ -10,7 +10,7 @@
 #include <sys/file.h>
 #endif
 
-// Match the existing fs-ext lock namespaces, including its Windows byte range.
+// POSIX locks the whole file with flock; Windows locks the byte range [0, 0xffff0000).
 static int apply_lock(int fd, int mode) {
 #ifdef _WIN32
     HANDLE file = (HANDLE)uv_get_osfhandle(fd);

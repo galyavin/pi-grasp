@@ -156,7 +156,7 @@ def normalize(raw: dict, number: int, width: float, height: float, profile: str,
             for target in tuple(block["related_ids"]):
                 if target in by_id and block["id"] not in by_id[target]["related_ids"]:
                     by_id[target]["related_ids"].append(block["id"])
-    return {"page": number, "width": width, "height": height, "coordinate_system": "pdf_canvas_top_left", "profile": profile, "blocks": blocks, "reading_order": order, "warnings": warnings}
+    return {"page": number, "width": width, "height": height, "coordinate_system": "pdf_canvas_top_left", "profile": profile, "blocks": blocks, "warnings": warnings}
 
 
 def main() -> int:

@@ -35,19 +35,23 @@ function fence(text: string): string {
 	return `${marker}diff\n${text}\n${marker}`;
 }
 
-/** pi-web-access's structured GitHub kernel, reimplemented with owned REST IO.
+/** A public-only token must be non-blank, at most 8192 bytes and free of control characters. */
+export function admittedPublicToken(value: string | undefined): string | undefined {
+	if (value !== undefined && (!value.trim() || Buffer.byteLength(value) > 8192 || /[\0-\x1f\x7f]/.test(value))) throw new Error("invalid public token");
+	return value;
+}
+
+/** Structured GitHub issue/PR/repository reads over owned REST IO.
  * Fixed destinations, at most eleven issue/PR requests (36 for file/ref traversal), one deadline.
  * Only explicit public-only credentials are accepted; never ambient gh auth.
  */
-export function createGitHubReader(fetch: Fetch, tokenSource?: string | (() => string | undefined)) {
+export function createGitHubReader(fetch: Fetch, tokenSource?: () => string | undefined) {
 	return async (url: string, parent?: AbortSignal): Promise<GitHubDocument | undefined> => {
 		const target = githubTarget(url) ?? repositoryTarget(url);
 		if (!target) return;
-  let publicToken: string | undefined;
-  try {
-   publicToken = typeof tokenSource === "function" ? tokenSource() : tokenSource;
-   if (publicToken !== undefined && (!publicToken.trim() || Buffer.byteLength(publicToken) > 8192 || /[\0-\x1f\x7f]/.test(publicToken))) throw new Error();
-  } catch { throw new GitHubSourceError("The admitted GitHub credential source is unavailable or invalid"); }
+		let publicToken: string | undefined;
+		try { publicToken = admittedPublicToken(tokenSource?.()); }
+		catch { throw new GitHubSourceError("The admitted GitHub credential source is unavailable or invalid"); }
 		const deadline = AbortSignal.timeout(20_000);
 		const signal = parent ? AbortSignal.any([parent, deadline]) : deadline;
 		const path = `/repos/${target.owner}/${target.repo}`;

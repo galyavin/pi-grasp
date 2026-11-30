@@ -4,10 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createWebReadTool,
 	decodeEntities,
-	findSections,
 	htmlToText,
 	parseDuckDuckGoHtml,
-	parseRedditAtom,
 	readHeadings,
 	reduceDocument,
 	unwrapDuckDuckGoUrl,
@@ -214,100 +212,17 @@ describe("document reduction", () => {
 		expect(out).toContain("Footer text");
 	});
 
-	it("reports headings with the offsets find() slices on", () => {
+	it("reports heading levels and titles", () => {
 		const out = reduceDocument("<h1>One</h1><p>a</p><h2>Two</h2><p>b</p>");
 		const heads = readHeadings(out);
 		expect(heads.map((h) => [h.level, h.title])).toEqual([
 			[1, "One"],
 			[2, "Two"],
 		]);
-		expect(out.slice(heads[1]?.offset ?? 0).startsWith("## Two")).toBe(true);
 	});
 });
 
-describe("findSections", () => {
-	const doc = reduceDocument(
-		"<h2>Alpha</h2><p>alpha body</p>" +
-			"<h3>`beta.method(x)`#</h3><p>beta body</p>" +
-			"<h2>Gamma</h2><p>gamma body</p>",
-	);
-
-	it("returns only the matching section, bounded by the next peer heading", () => {
-		const found = findSections(doc, "beta.method", 10_000);
-		expect(found.matches).toBe(1);
-		expect(found.text).toContain("beta body");
-		expect(found.text).not.toContain("gamma body");
-		expect(found.text).not.toContain("alpha body");
-	});
-
-	it("matches through backticks, anchor marks, and case", () => {
-		// Real headings look like "`fsPromises.readFile(path[, options])`#".
-		expect(findSections(doc, "BETA.METHOD", 10_000).matches).toBe(1);
-		expect(findSections(doc, "`beta.method`", 10_000).matches).toBe(1);
-	});
-
-	it("reports how many matched and how many fit, not just the count", () => {
-		const many = reduceDocument(
-			Array.from(
-				{ length: 12 },
-				(_unused, i) => `<h2>Item ${i}</h2><p>${"x".repeat(400)}</p>`,
-			).join(""),
-		);
-		const bounded = findSections(many, "Item", 1000);
-		// Reporting 12 matches while returning 2 sections, with no truncation
-		// signal, would have the caller believe it had seen every match.
-		expect(bounded.matches).toBe(12);
-		expect(bounded.returned).toBeLessThan(12);
-		expect(bounded.truncated).toBe(true);
-		const whole = findSections(many, "Item", 1_000_000);
-		expect(whole).toMatchObject({
-			matches: 12,
-			returned: 12,
-			truncated: false,
-		});
-	});
-
-	it("returns the head of the first match when nothing fits the budget", () => {
-		const big = reduceDocument(`<h2>Huge</h2><p>${"y".repeat(5000)}</p>`);
-		const found = findSections(big, "Huge", 500);
-		// An empty result would be indistinguishable from "no such section".
-		expect(found).toMatchObject({ matches: 1, returned: 1, truncated: true });
-		expect(found.text.length).toBe(500);
-	});
-
-	it("walks every match through the cursor and then stops", () => {
-		const many = reduceDocument(
-			Array.from(
-				{ length: 7 },
-				(_unused, i) => `<h2>Item ${i}</h2><p>${"x".repeat(300)}</p>`,
-			).join(""),
-		);
-		let from = 0;
-		let seen = 0;
-		let calls = 0;
-		for (;;) {
-			const page = findSections(many, "Item", 700, from);
-			seen += page.returned;
-			calls += 1;
-			// Without a cursor the matches beyond the first budget were
-			// unreachable, exactly the defect the window cursor already fixed.
-			if (!page.truncated) break;
-			from += page.returned;
-			expect(calls).toBeLessThan(10);
-		}
-		expect(seen).toBe(7);
-	});
-
-	it("reports no matches rather than guessing", () => {
-		const found = findSections(doc, "nothing-like-this", 10_000);
-		expect(found).toEqual({
-			matches: 0,
-			returned: 0,
-			truncated: false,
-			text: "",
-		});
-	});
-
+describe("readHeadings fences", () => {
 	it("never treats a comment inside a code fence as a heading", () => {
 		const out = reduceDocument(
 			"<h2>Setup</h2><pre><code># Install deps\nnpm ci\n# Build\nnpm run build</code></pre>",
@@ -315,7 +230,6 @@ describe("findSections", () => {
 		// A shell comment is not a section; treating it as one pollutes the
 		// outline and lets a section boundary land inside a code block.
 		expect(readHeadings(out).map((h) => h.title)).toEqual(["Setup"]);
-		expect(findSections(out, "Install deps", 10_000).matches).toBe(0);
 	});
 
 	it("keeps an article's own title when header wraps it", () => {
@@ -1215,18 +1129,6 @@ describe("web_read", () => {
 		expect(String(details.text)).toContain("Find pet by ID");
 	});
 
-	it("rejects Atom entity declarations and missing public post entries", () => {
-		expect(() =>
-			parseRedditAtom(
-				'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY e "x">]><feed></feed>',
-			),
-		).toThrow("document declarations");
-		expect(() =>
-			parseRedditAtom(
-				'<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom"></feed>',
-			),
-		).toThrow("no public post entry");
-	});
 
 	it("hands back a cursor so a truncated page can be read to the end", async () => {
 		const body = "abcdefghij".repeat(600); // 6000 chars of reduced text

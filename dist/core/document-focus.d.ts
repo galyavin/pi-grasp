@@ -1,3 +1,5 @@
+/** A pattern source that matches value literally. */
+export declare const escapeRegExp: (value: string) => string;
 /** Native BM25 is unchanged; literal Han overlap adds a local BM25 score. */
 export declare function rankFocusPassages(passages: Array<{
     text: string;
@@ -8,7 +10,7 @@ export declare function rankFocusPassages(passages: Array<{
 }>;
 /** Earliest body hit, measured in original UTF-16, not a lowercased copy. */
 export declare function focusHitOffset(body: string, query: string): number | undefined;
-/** Retained-corpus ranking yields between bounded batches; legacy short-read ranking stays unchanged. */
+/** Retained-corpus ranking yields between bounded batches; short-read ranking (rankFocusPassages) does not. */
 export declare function assertFocusQueryBounds(query: string): void;
 export declare function supportsFocusQuery(query: string): boolean;
 /** Keep the match and its neighboring text in an ordinary preview budget. */

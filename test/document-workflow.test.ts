@@ -80,12 +80,11 @@ test("capture, reuse and duplicate origins preserve bytes/version identity and e
 	const listing = await f.library.prepare({ action: "inspect", filter: "Research", limit: 1 }); expect(listing.matched_sources).toBe(2); expect(listing.sources).toHaveLength(1);
 	const second = await f.library.prepare(listing.next as any); expect(second.sources).toHaveLength(1); expect((second.sources as any[])[0].source_id).not.toBe((listing.sources as any[])[0].source_id);
 });
-test("old URL-only catalogues retain their IDs, preparation signatures and anchors", async () => {
+test("URL catalogues keep their IDs, preparation signatures and anchors across restart", async () => {
 	const f = await fixture(1); const a = await f.library.prepare({ request_key: "old", url: "https://example.org/book.pdf" }); const read = await f.library.read({ source_id: a.source_id as string });
 	const path = join(f.directory, "store", "catalog.json"), catalog = JSON.parse(await readFile(path, "utf8"));
-	// Pin the pre-local-input URL signature, including its original property order.
+	// Pin the URL preparation signature, including its property order.
 	expect(catalog.preparations.old.signature).toBe("6639bb93ef98d37fe74a5d116615afeaa68ffc9a2d5e3f5856c789ff1216ef29");
-	delete catalog.sources[a.source_id as string].origins; await writeFile(path, JSON.stringify(catalog));
 	const restarted = f.construct(); expect((await restarted.prepare({ action: "resume", request_key: "old", url: "https://example.org/book.pdf", views: ["text"] })).source_id).toBe(a.source_id);
 	expect((await restarted.read({ source_id: a.source_id as string, anchor: read.details.anchor as any })).details.text).toEqual(read.details.text); expect(f.fetch).toHaveBeenCalledTimes(1);
 });

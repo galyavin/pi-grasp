@@ -1,6 +1,20 @@
 import type { DocumentInput, DocumentLink, SourceSpan } from "./documents.js";
 import type { DateEvidence } from "./date-evidence.js";
 
+/** Search freshness windows in days. */
+export const FRESHNESS_DAYS = { day: 1, week: 7, month: 30, year: 365 } as const;
+
+/** One declared date, clipped to 100 characters. */
+export function declaredDate(kind: DateEvidence["kind"], field: string, value: string): DateEvidence {
+	return { kind, field, value: value.slice(0, 100), ...(value.length > 100 ? { truncated: true as const } : {}) };
+}
+
+/** Parent and thread ids that records cite but the returned document does not contain. */
+export function recordMissingContext(source: DocumentInput, ids: Set<string>): void {
+	source.metadata.missing_parent_ids = [...new Set(source.records!.flatMap(r => r.parent_id && !ids.has(r.parent_id) ? [r.parent_id] : []))];
+	source.metadata.missing_thread_ids = [...new Set(source.records!.flatMap(r => r.thread_id && !ids.has(r.thread_id) ? [r.thread_id] : []))];
+}
+
 /** An observed record, not a claim that its content is true or current. */
 export interface SourceRecord {
 	id: string;

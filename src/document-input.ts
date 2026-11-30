@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute } from "node:path";
+import { contains } from "./runtime-paths.js";
 
 /** Host-admitted input only. Workers receive the retained copy, never this path. */
 export async function openDocumentFile(path: string, roots: readonly string[], maxBytes: number) {
@@ -9,8 +10,8 @@ export async function openDocumentFile(path: string, roots: readonly string[], m
 	const canonical = await realpath(path);
 	let admitted = false;
 	for (const root of roots) {
-		const base = await realpath(root), tail = relative(base, canonical);
-		if (tail && tail !== ".." && !tail.startsWith(`..${sep}`) && !isAbsolute(tail)) { admitted = true; break; }
+		const base = await realpath(root); // Both sides are realpaths, so equal strings are the only empty relation.
+		if (canonical !== base && contains(base, canonical)) { admitted = true; break; }
 	}
 	if (!admitted) throw new Error("local document is outside the host's allowed roots");
 	const file = await open(canonical, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));

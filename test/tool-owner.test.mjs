@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
-import { createToolOwner } from "../extensions/tool-owner.js";
+import { createToolOwner } from "../dist/core/tool-owner.js";
 
 
 async function within(promise, milliseconds, label) {

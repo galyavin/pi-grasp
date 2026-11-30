@@ -9,6 +9,8 @@ export interface RuntimeSelection {
 export declare function readRuntimeSelection(base: string, feature: RuntimeFeature): RuntimeSelection | undefined;
 export declare function runtimeGeneration(base: string, feature: RuntimeFeature, identity: string, generation: string): string;
 export declare function runtimePython(directory: string): string;
+/** True when path is root itself or lies beneath it. */
+export declare function contains(root: string, path: string): boolean;
 /** Per-checkout ownership; independent of Pi profile, npm dependencies and git clean. */
 export declare function runtimePaths(root?: string): {
     root: string;

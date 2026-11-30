@@ -3,7 +3,8 @@ import { request as httpsRequest } from "node:https";
 import { rootCertificates } from "node:tls";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { PublicConnectionGuard, } from "./public-web.js";
+import { PublicAddressRefusal, PublicConnectionGuard, } from "./public-web.js";
+import { admittedPublicToken } from "./github-read.js";
 const CLOSED = { additionalProperties: false };
 const GITHUB_ORIGIN = "https://api.github.com";
 const GITHUB_API_VERSION = "2026-03-10";
@@ -327,10 +328,6 @@ async function witnessResponseClosed(response) {
     await new Promise((resolve) => {
         const closed = () => resolve();
         message.once("close", closed);
-        if (message.closed) {
-            message.off("close", closed);
-            resolve();
-        }
     });
 }
 async function cancelResponse(response) {
@@ -867,9 +864,7 @@ export class GitHubSearchRuntime {
         if (!this.active && this.resolveToken) {
             let next;
             try {
-                next = this.resolveToken();
-                if (next !== undefined && (!next.trim() || Buffer.byteLength(next) > 8192 || /[\0-\x1f\x7f]/.test(next)))
-                    throw new Error();
+                next = admittedPublicToken(this.resolveToken());
             }
             catch {
                 throw new Error("Admitted public GitHub credential is unavailable or invalid");
@@ -1019,7 +1014,7 @@ export class GitHubSearchRuntime {
             observedRate = hasRate(rate) ? rate : undefined;
             if (response.status >= 300 && response.status < 400) {
                 await cancelResponse(response);
-                throw new GitHubFailure("refused", "ambiguous_refusal", "GitHub redirect was refused", observedAt, hasRate(rate) ? rate : undefined);
+                throw new GitHubFailure("refused", "ambiguous_refusal", "GitHub redirect was refused", observedAt, observedRate);
             }
             if (response.status !== 200) {
                 await cancelResponse(response);
@@ -1031,7 +1026,7 @@ export class GitHubSearchRuntime {
             }
             catch (error) {
                 if (error instanceof ResponseTooLarge) {
-                    throw new GitHubFailure("failed", "response_too_large", "GitHub response exceeded the body ceiling", observedAt, hasRate(rate) ? rate : undefined);
+                    throw new GitHubFailure("failed", "response_too_large", "GitHub response exceeded the body ceiling", observedAt, observedRate);
                 }
                 throw error;
             }
@@ -1041,9 +1036,9 @@ export class GitHubSearchRuntime {
             }
             catch (error) {
                 if (error instanceof GitHubFailure) {
-                    throw new GitHubFailure(error.status, error.code, error.message, observedAt, hasRate(rate) ? rate : undefined);
+                    throw new GitHubFailure(error.status, error.code, error.message, observedAt, observedRate);
                 }
-                throw new GitHubFailure("failed", "backend_schema_changed", "GitHub success schema changed", observedAt, hasRate(rate) ? rate : undefined);
+                throw new GitHubFailure("failed", "backend_schema_changed", "GitHub success schema changed", observedAt, observedRate);
             }
             const nextPage = validatedNextPage(response.headers.get("link"), requestUrl, leg);
             const outcome = {
@@ -1094,9 +1089,7 @@ export class GitHubSearchRuntime {
         catch (error) {
             if (signal.aborted)
                 throw new RequestCancelled("request cancelled");
-            const message = error instanceof Error ? error.message : String(error);
-            if (message.includes("mixed public and private answers") ||
-                message.includes("destination is not publicly routable")) {
+            if (error instanceof PublicAddressRefusal) {
                 throw new GitHubFailure("failed", "public_policy_violation", "GitHub destination failed public-address admission");
             }
             throw error;

@@ -46,7 +46,7 @@ export function runtimeGeneration(base: string, feature: RuntimeFeature, identit
 
 function selectedRuntime(base: string, feature: RuntimeFeature, identity: string) {
 	const generation = readRuntimeSelection(base, feature)?.generations?.[identity];
-	if (generation === undefined) return join(base, feature, identity); // Previous installs used the identity itself.
+	if (generation === undefined) return join(base, feature, identity); // Not installed: callers test this path's existence.
 	if (typeof generation !== "string" || !/^[a-f0-9-]{36}$/.test(generation)) throw new Error(`Invalid ${feature} generation`);
 	const directory = runtimeGeneration(base, feature, identity, generation);
 	if (!existsSync(join(directory, ".verified"))) throw new Error(`${feature} generation is incomplete. Run npm run install:${feature}`);
@@ -55,6 +55,12 @@ function selectedRuntime(base: string, feature: RuntimeFeature, identity: string
 
 export function runtimePython(directory: string) {
 	return join(directory, process.platform === "win32" ? "Scripts/python.exe" : "bin/python");
+}
+
+/** True when path is root itself or lies beneath it. */
+export function contains(root: string, path: string): boolean {
+	const rel = relative(root, path);
+	return rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
 /** Per-checkout ownership; independent of Pi profile, npm dependencies and git clean. */
@@ -66,8 +72,7 @@ export function runtimePaths(root = packageRoot()) {
 		: process.platform === "win32" ? (process.env.LOCALAPPDATA || join(homedir(), "AppData", "Local"))
 		: (process.env.XDG_CACHE_HOME || join(homedir(), ".cache"));
 	const cache = canonicalPath(resolve(override || join(userCache, "pi-grasp")));
-	const withinRoot = relative(root, cache);
-	if (!withinRoot || (withinRoot !== ".." && !withinRoot.startsWith(`..${sep}`) && !isAbsolute(withinRoot))) {
+	if (contains(root, cache)) {
 		throw new Error("The runtime cache must be outside the package directory so Pi updates cannot erase it");
 	}
 	const base = join(cache, installationIdentity(root));

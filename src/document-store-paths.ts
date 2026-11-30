@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
-import { canonicalPath, installationIdentity, packageRoot } from "./runtime-paths.js";
+import { isAbsolute, join, resolve } from "node:path";
+import { canonicalPath, contains, installationIdentity, packageRoot } from "./runtime-paths.js";
 
 function dataDirectory() {
 	if (process.platform === "darwin") return join(homedir(), "Library", "Application Support");
@@ -14,8 +14,7 @@ function dataDirectory() {
 export function defaultDocumentStore(root = packageRoot(), data = dataDirectory()) {
 	const identity = installationIdentity(root);
 	const durable = canonicalPath(resolve(data, "pi-grasp", "research-documents", identity));
-	const location = relative(realpathSync(root), durable);
-	if (!location || location !== ".." && !location.startsWith(`..${sep}`) && !isAbsolute(location)) {
+	if (contains(realpathSync(root), durable)) {
 		throw new Error("Retained document storage must be outside the installed package");
 	}
 	return durable;

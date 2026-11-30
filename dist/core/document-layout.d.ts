@@ -38,8 +38,6 @@ export interface DocumentLayoutPage {
     profile: string;
     blocks: LayoutBlock[];
     warnings: string[];
-    /** Logical body order adds context; it never replaces the retained inventory. */
-    reading_order?: string[];
 }
 export interface StructureAnchor {
     source_id: string;

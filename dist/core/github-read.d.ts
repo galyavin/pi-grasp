@@ -19,9 +19,11 @@ interface Target {
     anchor: string;
 }
 export declare function githubTarget(value: string): Target | undefined;
-/** pi-web-access's structured GitHub kernel, reimplemented with owned REST IO.
+/** A public-only token must be non-blank, at most 8192 bytes and free of control characters. */
+export declare function admittedPublicToken(value: string | undefined): string | undefined;
+/** Structured GitHub issue/PR/repository reads over owned REST IO.
  * Fixed destinations, at most eleven issue/PR requests (36 for file/ref traversal), one deadline.
  * Only explicit public-only credentials are accepted; never ambient gh auth.
  */
-export declare function createGitHubReader(fetch: Fetch, tokenSource?: string | (() => string | undefined)): (url: string, parent?: AbortSignal) => Promise<GitHubDocument | undefined>;
+export declare function createGitHubReader(fetch: Fetch, tokenSource?: () => string | undefined): (url: string, parent?: AbortSignal) => Promise<GitHubDocument | undefined>;
 export {};

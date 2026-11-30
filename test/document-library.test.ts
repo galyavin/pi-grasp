@@ -148,14 +148,10 @@ test("an already over-quota store can release sources through its bounded mainte
 	await smaller.prepare({ action: "release", source_id: source.source_id as string });
 	expect((await smaller.prepare({ action: "inspect" })).bytes).toBeLessThan(8000);
 });
-test("ordinary concurrent contenders both succeed; obsolete custody requires explicit retired-owner cleanup", async () => {
+test("ordinary concurrent contenders both succeed", async () => {
 	const f = await fixture(); await f.library.prepare({ request_key: "stale", url: "https://example.org" });
 	const receipts = await Promise.all([f.construct().prepare({ action: "resume", request_key: "stale" }), f.construct().prepare({ action: "resume", request_key: "stale" })]);
 	expect(receipts.map(r => r.status)).toEqual(["complete", "complete"]);
-	await writeFile(join(f.directory, ".owner"), "2147483647");
-	await expect(f.construct().read({ source_id: receipts[0]!.source_id as string })).rejects.toThrow("Stop all old consumers");
-	expect(await readFile(join(f.directory, ".owner"), "utf8")).toBe("2147483647");
-	await rm(join(f.directory, ".owner"));
 	expect((await f.library.prepare({ action: "resume", request_key: "stale" })).status).toBe("complete");
 });
 test("a failed model dependency pauses indexing until explicit retry while native evidence stays complete", async () => {

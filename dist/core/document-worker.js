@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import { existsSync, constants } from "node:fs";
 import { lstat, mkdtemp, open, realpath, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join, isAbsolute, relative, sep } from "node:path";
+import { dirname, join, isAbsolute } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { textPrefix, validateLayout } from "./document-layout.js";
 import { prepareBundledJobs } from "./windows-owner.js";
-import { packageRoot, runtimePaths } from "./runtime-paths.js";
+import { contains, packageRoot, runtimePaths } from "./runtime-paths.js";
 export const MAX_PDF_BYTES = 20_000_000;
 export const MAX_RETAINED_PDF_BYTES = 128_000_000;
 const MAX_REQUESTED_PAGES = 20;
@@ -159,9 +159,7 @@ export class DocumentWorker {
             try {
                 if (combined.aborted)
                     throw abortError(combined.reason);
-                return await this.launch(l.pythonExecutable, ["-E", "-s", "-B", workerPath, "--file", input.path, "--page", String(page), "--models", l.artifactsPath, "--profile", profile], {
-                    PATH: dirname(l.pythonExecutable), HOME: input.directory, USERPROFILE: input.directory, TMP: input.directory, TEMP: input.directory, TMPDIR: input.directory, PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONUNBUFFERED: "1", HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HOME: l.artifactsPath, OMP_NUM_THREADS: "2", LANG: "C.UTF-8", LC_ALL: "C.UTF-8", SYSTEMROOT: process.env.SYSTEMROOT ?? "",
-                }, new Uint8Array(), combined, value => { const result = value; validateLayout(result, page, profile); return result; }, input.directory);
+                return await this.launch(l.pythonExecutable, [...PYTHON_FLAGS, workerPath, "--file", input.path, "--page", String(page), "--models", l.artifactsPath, "--profile", profile], pythonEnv(l.pythonExecutable, { HOME: input.directory, USERPROFILE: input.directory, TMP: input.directory, TEMP: input.directory, TMPDIR: input.directory, HF_HUB_OFFLINE: "1", TRANSFORMERS_OFFLINE: "1", HF_HOME: l.artifactsPath, OMP_NUM_THREADS: "2" }), new Uint8Array(), combined, value => { const result = value; validateLayout(result, page, profile); return result; }, input.directory);
             }
             finally {
                 await rm(input.directory, { recursive: true, force: true });
@@ -185,14 +183,14 @@ export class DocumentWorker {
             try {
                 if (combined.aborted)
                     throw abortError(combined.reason);
-                const args = ["-E", "-s", "-B", this.config.workerPath, "--file", input.path, "--operation", request.operation];
+                const args = [...PYTHON_FLAGS, this.config.workerPath, "--file", input.path, "--operation", request.operation];
                 if (request.page !== undefined)
                     args.push("--page", String(request.page));
                 if (request.offset !== undefined)
                     args.push("--offset", String(request.offset));
                 if (request.region)
                     args.push("--region", JSON.stringify(request.region));
-                return await this.launch(this.config.pythonExecutable, args, { PATH: dirname(this.config.pythonExecutable), PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONUNBUFFERED: "1", LANG: "C.UTF-8", LC_ALL: "C.UTF-8", SYSTEMROOT: process.env.SYSTEMROOT ?? "" }, new Uint8Array(), combined, value => { const result = retainedResult(value); if (JSON.stringify(result.image?.region) !== JSON.stringify(request.region))
+                return await this.launch(this.config.pythonExecutable, args, pythonEnv(this.config.pythonExecutable), new Uint8Array(), combined, value => { const result = retainedResult(value); if (JSON.stringify(result.image?.region) !== JSON.stringify(request.region))
                     throw new Error("render returned mismatched region"); return result; });
             }
             finally {
@@ -214,7 +212,7 @@ export class DocumentWorker {
     async runProcess(body, pages, signal, includeImages = false, forceOcr = false) {
         if (!existsSync(this.config.pythonExecutable))
             throw new Error("PDF runtime is unavailable at the configured interpreter; run npm run install:documents in the installed package");
-        const args = ["-E", "-s", "-B", this.config.workerPath];
+        const args = [...PYTHON_FLAGS, this.config.workerPath];
         if (pages)
             args.push("--pages", pages.join(","));
         if (includeImages)
@@ -230,15 +228,7 @@ export class DocumentWorker {
         try {
             if (signal.aborted)
                 throw abortError(signal.reason); // Known prelaunch absence.
-            return await this.launch(this.config.pythonExecutable, args, {
-                PATH: dirname(this.config.pythonExecutable),
-                PYTHONNOUSERSITE: "1",
-                PYTHONDONTWRITEBYTECODE: "1",
-                PYTHONUNBUFFERED: "1",
-                LANG: "C.UTF-8",
-                LC_ALL: "C.UTF-8",
-                SYSTEMROOT: process.env.SYSTEMROOT ?? "",
-            }, input ? new Uint8Array() : body, signal, undefined, input?.directory);
+            return await this.launch(this.config.pythonExecutable, args, pythonEnv(this.config.pythonExecutable), input ? new Uint8Array() : body, signal, undefined, input?.directory);
         }
         finally {
             if (input)
@@ -381,7 +371,7 @@ function retainedResult(value) {
     return v;
 }
 function validatePng(image, remaining) {
-    if (image.mimeType !== "image/png" || typeof image.data !== "string" || image.data.length > 4_000_000 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(image.data))
+    if (image.mimeType !== "image/png" || typeof image.data !== "string" || image.data.length > 4_000_000 || !NATIVE_BASE64.test(image.data))
         throw new Error("invalid PNG data");
     const bytes = Buffer.from(image.data, "base64");
     if (bytes.length > remaining || bytes.length < 33 || bytes.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a" || bytes.toString("ascii", 12, 16) !== "IHDR")
@@ -472,8 +462,7 @@ async function privateRetainedInput(source, workerPath, executable, helper, time
             for (const path of [workerPath, executable, process.execPath])
                 immutable.push(dirname(await realpath(path)));
             for (const root of immutable) {
-                const rel = relative(root, parent);
-                if (!rel || rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel))
+                if (contains(root, parent))
                     throw new Error("private retained input must be outside package/source/executable paths");
             }
             directory = await mkdtemp(join(parent, "pi-document-input-"));
@@ -484,7 +473,7 @@ async function privateRetainedInput(source, workerPath, executable, helper, time
         const path = join(directory, "input.pdf");
         const output = await open(path, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o600);
         try {
-            const buffer = Buffer.alloc(65536);
+            const buffer = Buffer.alloc(1048576);
             let copied = 0;
             for (;;) {
                 if (signal.aborted)
@@ -578,8 +567,7 @@ export async function protectedNativeScratch(helper, workerPath, executable, tim
         }
     }
     for (const root of immutable) {
-        const rel = relative(root, parent);
-        if (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel))
+        if (contains(root, parent))
             throw new Error("native scratch must be outside package/source/executable paths");
     }
     if (signal.aborted)
@@ -669,6 +657,9 @@ function safeNativeError(frame) {
     return Object.keys(error).sort().join(",") === "code,message" && ["INVALID_REQUEST", "RUN_START", "RUN_SETTLEMENT"].includes(error.code) && typeof error.message === "string" && error.message.length > 0 && error.message.length <= 1024;
 }
 const MAX_NATIVE_FRAME_BYTES = 65_536;
+/** Interpreter flags and environment every Python worker launch starts from: no ambient settings, user site or bytecode. */
+const PYTHON_FLAGS = ["-E", "-s", "-B"];
+const pythonEnv = (python, extra = {}) => ({ PATH: dirname(python), PYTHONNOUSERSITE: "1", PYTHONDONTWRITEBYTECODE: "1", PYTHONUNBUFFERED: "1", LANG: "C.UTF-8", LC_ALL: "C.UTF-8", SYSTEMROOT: process.env.SYSTEMROOT ?? "", ...extra });
 const NATIVE_BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
 /** Only helper stderr is authority. Child stdout (even receipt-shaped output) is data.
  * Missing/invalid receipts keep custody and admission until an exact-job join succeeds.

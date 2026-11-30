@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { open, realpath, stat } from "node:fs/promises";
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute } from "node:path";
+import { contains } from "./runtime-paths.js";
 /** Host-admitted input only. Workers receive the retained copy, never this path. */
 export async function openDocumentFile(path, roots, maxBytes) {
     if (!isAbsolute(path))
@@ -10,8 +11,8 @@ export async function openDocumentFile(path, roots, maxBytes) {
     const canonical = await realpath(path);
     let admitted = false;
     for (const root of roots) {
-        const base = await realpath(root), tail = relative(base, canonical);
-        if (tail && tail !== ".." && !tail.startsWith(`..${sep}`) && !isAbsolute(tail)) {
+        const base = await realpath(root); // Both sides are realpaths, so equal strings are the only empty relation.
+        if (canonical !== base && contains(base, canonical)) {
             admitted = true;
             break;
         }

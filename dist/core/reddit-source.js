@@ -1,11 +1,9 @@
 import { load } from "cheerio";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
-import { Acquisition, sourceText } from "./acquisition.js";
-import { recordDocument } from "./source-records.js";
-import { htmlBody as redditBody } from "./html-body.js";
-export { htmlBody as redditBody } from "./html-body.js";
-const AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36";
-const HEADERS = { "user-agent": AGENT, accept: "text/html" };
+import { Acquisition, BROWSER_USER_AGENT, sourceText } from "./acquisition.js";
+import { declaredDate, recordDocument, recordMissingContext } from "./source-records.js";
+import { htmlBody } from "./html-body.js";
+const HEADERS = { "user-agent": BROWSER_USER_AGENT, accept: "text/html" };
 export function redditRef(raw) {
     try {
         const u = new URL(raw);
@@ -35,14 +33,14 @@ export function parseRedditComments(html) {
         if (redditIdentity(url) !== `reddit:${id}`)
             return;
         const body = $('[id="' + id + '-post-rtjson-content"]').first();
-        const text = redditBody(body.html() ?? '');
+        const text = htmlBody(body.html() ?? '');
         if (!text)
             return;
         const author = n.attr('author');
         records.push({ id, url, kind: 'comment', representation: 'reddit_native', text,
             thread_id: 't3_' + redditRef(url).post,
             ...(author ? { author: author.slice(0, 100) } : {}), ...(n.attr('parentid') ? { parent_id: n.attr('parentid') } : {}),
-            ...(n.attr('created') ? { date_evidence: [{ kind: 'published', field: 'reddit.created', value: n.attr('created').slice(0, 100), ...(n.attr('created').length > 100 ? { truncated: true } : {}) }] } : {}) });
+            ...(n.attr('created') ? { date_evidence: [declaredDate('published', 'reddit.created', n.attr('created'))] } : {}) });
     });
     return records.slice(0, 200);
 }
@@ -63,14 +61,14 @@ export function parseRedditFeed(raw) {
         const content = typeof entry.content === 'string' ? entry.content : entry.content?.['#text'] ?? '';
         const decoded = load(String(content), {}, false).text();
         const authored = decoded.match(/<!-- SC_OFF -->([\s\S]*?)<!-- SC_ON -->/)?.[1] ?? decoded;
-        const text = redditBody(authored);
+        const text = htmlBody(authored);
         if (!text)
             return [];
         return [{ id: entry.id, url, kind: entry.id.startsWith('t1_') ? 'comment' : 'post', representation: 'reddit_atom', text,
                 ...(entry.id.startsWith('t1_') ? { thread_id: 't3_' + redditRef(url).post } : {}),
                 ...(typeof entry.title === 'string' ? { title: entry.title.slice(0, 300) } : {}),
                 ...(entry.author?.name ? { author: String(entry.author.name).slice(0, 100) } : {}),
-                date_evidence: ['published', 'updated'].flatMap(field => typeof entry[field] === 'string' ? [{ kind: field === 'published' ? 'published' : 'modified', field: 'atom.' + field, value: entry[field].slice(0, 100), ...(entry[field].length > 100 ? { truncated: true } : {}) }] : []) }];
+                date_evidence: ['published', 'updated'].flatMap(field => typeof entry[field] === 'string' ? [declaredDate(field === 'published' ? 'published' : 'modified', 'atom.' + field, entry[field])] : []) }];
     });
 }
 export function parseRedditSearch(html, type) {
@@ -100,10 +98,10 @@ export function parseRedditSearch(html, type) {
         const url = new URL(link, 'https://www.reddit.com').href;
         const time = root.find('time[datetime],faceplate-timeago[ts]').first();
         const declared = time.attr('datetime') ?? time.attr('ts');
-        records.push({ id, url, kind: type === 'comments' ? 'comment' : 'post', representation: 'reddit_search', text: redditBody(root.html() ?? ''),
+        records.push({ id, url, kind: type === 'comments' ? 'comment' : 'post', representation: 'reddit_search', text: htmlBody(root.html() ?? ''),
             ...(type === 'comments' ? { thread_id: 't3_' + redditRef(url).post } : {}),
             ...(typeof ctx.comment?.parent_id === 'string' && /^t[13]_[a-z0-9]+$/i.test(ctx.comment.parent_id) ? { parent_id: ctx.comment.parent_id } : {}),
-            ...(declared && /^\d{4}-\d\d-\d\d/.test(declared) ? { date_evidence: [{ kind: 'published', field: 'reddit.search_time', value: declared.slice(0, 100), ...(declared.length > 100 ? { truncated: true } : {}) }] } : {}) });
+            ...(declared && /^\d{4}-\d\d-\d\d/.test(declared) ? { date_evidence: [declaredDate('published', 'reddit.search_time', declared)] } : {}) });
         titles.push(String(ctx.post?.title ?? '').slice(0, 300));
     });
     if (!records.length && !declaredEmpty)
@@ -195,7 +193,6 @@ export async function readReddit(url, scope) {
     const ids = new Set(source.records.map(r => r.id));
     source.metadata.returned_comments = [...ids].filter(id => id.startsWith('t1_')).length;
     source.metadata.observed_comments = new Set(records.filter(r => r.kind === 'comment').map(r => r.id)).size;
-    source.metadata.missing_parent_ids = [...new Set(source.records.flatMap(r => r.parent_id && !ids.has(r.parent_id) ? [r.parent_id] : []))];
-    source.metadata.missing_thread_ids = [...new Set(source.records.flatMap(r => r.thread_id && !ids.has(r.thread_id) ? [r.thread_id] : []))];
+    recordMissingContext(source, ids);
     return source;
 }

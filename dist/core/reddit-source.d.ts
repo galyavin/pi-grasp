@@ -1,7 +1,6 @@
 import { Acquisition } from "./acquisition.js";
 import { type SourceRecord } from "./source-records.js";
 import type { DocumentInput } from "./documents.js";
-export { htmlBody as redditBody } from "./html-body.js";
 export interface RedditRef {
     subreddit: string;
     post: string;

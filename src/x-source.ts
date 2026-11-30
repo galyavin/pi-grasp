@@ -1,5 +1,5 @@
 import { Acquisition, sourceText } from "./acquisition.js";
-import { recordDocument, type SourceRecord } from "./source-records.js";
+import { declaredDate, FRESHNESS_DAYS, recordDocument, type SourceRecord } from "./source-records.js";
 import type { DocumentInput } from "./documents.js";
 import { disposePublicResponse } from "./public-web.js";
 
@@ -41,7 +41,7 @@ export function parseXRecords(payload: any): SourceRecord[] {
 			...(author ? { author: author.slice(0, 100) } : {}), ...(typeof parent === 'string' ? { parent_id: 'x_' + parent } : {}),
 			referenced_ids: references.map((r: any) => 'x_' + r.id),
 			references: references.filter((r: any) => ['quoted', 'retweeted', 'replied_to'].includes(r.type)).map((r: any) => ({ id: 'x_' + r.id, type: r.type })),
-			...(typeof post.created_at === 'string' ? { date_evidence: [{ kind: 'published', field: 'x.created_at', value: post.created_at.slice(0, 100), ...(post.created_at.length > 100 ? { truncated: true as const } : {}) }] } : {}) }];
+			...(typeof post.created_at === 'string' ? { date_evidence: [declaredDate('published', 'x.created_at', post.created_at)] } : {}) }];
 	});
 	const primaryIds = new Set(main.filter((p: any) => p && typeof p.id === 'string').map((p: any) => 'x_' + p.id));
 	if (main.length && !records.some(r => primaryIds.has(r.id))) throw new Error('x_schema_changed: no usable primary post records');
@@ -65,7 +65,7 @@ export async function searchX(query: string, limit: number, scope: Acquisition, 
 	const archive = freshness === 'month' || freshness === 'year';
 	if (archive && !config.fullArchive) throw new Error('x_archive_unavailable: requested window requires explicit fullArchive grant');
 	const key = xCredential(config); const records: SourceRecord[] = []; let next: string | undefined, incomplete = false;
-	const from = new Date(Date.now() - ({ day: 1, week: 7, month: 30, year: 365 }[freshness ?? 'week']) * 86400000).toISOString();
+	const from = new Date(Date.now() - FRESHNESS_DAYS[freshness ?? 'week'] * 86400000).toISOString();
 	for (let page = 0; page < pages && scope.remaining; page++) {
 		let payload;
 		try { payload = await xRequest(archive ? '/2/tweets/search/all' : '/2/tweets/search/recent', {

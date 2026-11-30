@@ -1,7 +1,6 @@
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { fetchProvider, fetchPublic } from "./provider-http.js";
 import { createHash } from "node:crypto";
-import { XMLParser, XMLValidator } from "fast-xml-parser";
 import { load } from "cheerio";
 import { Type } from "typebox";
 import { DocumentStore, DocumentStorageLimitError, prepareHtml, validateReadSelection } from "./documents.js";
@@ -14,12 +13,12 @@ import type { RenderedAcquirer, RenderedAcquisition } from "./web-runtime.js";
 import { htmlObstacle, mainContent } from "./html-content.js";
 import type { PageMetadata } from "./page-metadata.js";
 import type { MediaDiscovery } from "./media.js";
-import { createGitHubReader, type GitHubDocument } from "./github-read.js";
+import { admittedPublicToken, createGitHubReader, type GitHubDocument } from "./github-read.js";
 import { GitHubSourceError } from "./github-files.js";
 import { parseSitemap, sitemapText } from "./sitemaps.js";
-import { Acquisition } from "./acquisition.js";
+import { Acquisition, BROWSER_USER_AGENT } from "./acquisition.js";
 import { providerDateEvidence, type DateEvidence } from "./date-evidence.js";
-import { recordDocument, sourceContext, type SourceContext } from "./source-records.js";
+import { FRESHNESS_DAYS, recordDocument, sourceContext, type SourceContext, type SourceRecord } from "./source-records.js";
 import { searchReddit, readReddit, redditRef, redditIdentity } from "./reddit-source.js";
 import { searchX, readX, xPostId, type XConfiguration } from "./x-source.js";
 import { hnItemId, hnTargetId, searchHN, readHN } from "./hn-source.js";
@@ -54,9 +53,6 @@ const MAX_READ_CHARS = 200_000;
 const MAX_RESPONSE_BYTES = 4_000_000;
 const MAX_PROVIDER_FAILURE_BYTES = 4_096;
 const REQUEST_TIMEOUT_MS = 20_000;
-const REDDIT_PUBLIC_WARNING = "reddit_initial_surface" as const;
-const USER_AGENT =
-	"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36";
 
 const SEARCH_PARAMETERS = Type.Object(
 	{
@@ -173,7 +169,7 @@ function filteredQuery(query: string, filters: SearchFilters): string {
 	return [query, filters.include_domains?.length ? `(${filters.include_domains.map((d) => `site:${d}`).join(" OR ")})` : "", ...(filters.exclude_domains ?? []).map((d) => `-site:${d}`)].filter(Boolean).join(" ");
 }
 function afterDate(freshness: NonNullable<SearchFilters["freshness"]>): string {
-	return new Date(Date.now() - ({ day: 1, week: 7, month: 30, year: 365 }[freshness]) * 86400000).toISOString();
+	return new Date(Date.now() - FRESHNESS_DAYS[freshness] * 86400000).toISOString();
 }
 
 export interface WebToolOptions {
@@ -367,7 +363,6 @@ export function reduceDocument(html: string): string {
 export interface DocumentHeading {
 	level: number;
 	title: string;
-	offset: number;
 }
 
 export function readHeadings(text: string): DocumentHeading[] {
@@ -376,7 +371,6 @@ export function readHeadings(text: string): DocumentHeading[] {
 	// boundary fall inside a code block.
 	const headings: DocumentHeading[] = [];
 	let inFence = false;
-	let offset = 0;
 	for (const line of text.split("\n")) {
 		if (line.startsWith("```")) {
 			inFence = !inFence;
@@ -386,65 +380,11 @@ export function readHeadings(text: string): DocumentHeading[] {
 				headings.push({
 					level: (match[1] ?? "").length,
 					title: (match[2] ?? "").trim(),
-					offset,
 				});
 			}
 		}
-		offset += line.length + 1;
 	}
 	return headings;
-}
-
-/** Headings carry backticks and trailing anchor marks; match on neither. */
-function normalizeHeading(title: string): string {
-	return title.replace(/[`#]/g, "").toLowerCase().trim();
-}
-
-/** The sections whose heading matches, each running to the next peer heading. */
-export function findSections(
-	text: string,
-	query: string,
-	budget: number,
-	from = 0,
-): {
-	matches: number;
-	returned: number;
-	truncated: boolean;
-	text: string;
-} {
-	const headings = readHeadings(text);
-	const needle = normalizeHeading(query);
-	const hits = headings.filter((heading) =>
-		normalizeHeading(heading.title).includes(needle),
-	);
-	let out = "";
-	let returned = 0;
-	let clipped = false;
-	for (const hit of hits.slice(from)) {
-		const next = headings.find(
-			(candidate) =>
-				candidate.offset > hit.offset && candidate.level <= hit.level,
-		);
-		const body = text.slice(hit.offset, next ? next.offset : text.length);
-		if (out.length + body.length > budget) {
-			if (returned === 0) {
-				out = body.slice(0, budget);
-				returned = 1;
-				clipped = true;
-			}
-			break;
-		}
-		out += `${body}\n`;
-		returned += 1;
-	}
-	// The caller must be able to tell "these are all of them" from "these are
-	// the ones that fit"; a matches count alone implies the former.
-	return {
-		matches: hits.length,
-		returned,
-		truncated: from + returned < hits.length || clipped,
-		text: out.trimEnd(),
-	};
 }
 
 function stripTags(value: string): string {
@@ -994,7 +934,7 @@ function duckduckgoBackend(endpoint: string): SearchBackend {
 				method: "POST",
 				headers: {
 					"content-type": "application/x-www-form-urlencoded",
-					"user-agent": USER_AGENT,
+					"user-agent": BROWSER_USER_AGENT,
 				},
 				body: new URLSearchParams({ q: filteredQuery(query, filters), ...(filters.freshness ? { df: { day: "d", week: "w", month: "m", year: "y" }[filters.freshness] } : {}) }).toString(),
 				signal,
@@ -1041,9 +981,7 @@ function resolveSearchConfiguration(
 		if (!options.credentials) return supplied ?? process.env[env];
 		if (!resolveCredentials) return undefined;
 		try {
-			const value = options.credentials[name]?.();
-			if (value !== undefined && (!value.trim() || Buffer.byteLength(value) > 8192 || /[\0-\x1f\x7f]/.test(value))) throw new Error();
-			return value;
+			return admittedPublicToken(options.credentials[name]?.());
 		} catch { return undefined; } // Failure belongs to this provider lane, not its admitted peers.
 	};
 	const exaKey = key("exa", options.exaApiKey, "EXA_API_KEY");
@@ -1273,12 +1211,11 @@ export async function probeSearchReadiness(
 	const configuration = resolveSearchConfiguration(options);
 	const byName = new Map(configuration.paidBackends.map((backend) => [backend.name, backend]));
 	const attempt = (backend: SearchBackend) => probeBackend(backend, probe);
-	const paid = await Promise.all(PAID_ORDER.map(async (name): Promise<SearchProbeProvider> => {
+	const [paid, keyless] = await Promise.all([Promise.all(PAID_ORDER.map(async (name): Promise<SearchProbeProvider> => {
 		const backend = byName.get(name);
 		if (!backend || !configuration.credentialed.has(name)) return { name, state: "blocked", cause: name === "brightdata" ? "no key or zone" : "no key" };
 		return attempt(backend);
-	}));
-	const keyless = options.allowDuckDuckGo === false ? undefined : await attempt(configuration.duckduckgo);
+	})), options.allowDuckDuckGo === false ? undefined : attempt(configuration.duckduckgo)]);
 	const selected = paid.filter((provider) => provider.state === "ok").map((provider) => provider.name as PaidBackendName);
 	return { ready: selected.length > 0 || keyless?.state === "ok", selected, providers: keyless ? [...paid, keyless] : paid };
 }
@@ -1289,6 +1226,11 @@ export async function probeSearchReadiness(
  */
 function appendUsage(path: string | undefined, records: Record<string, unknown>[]): void {
 	if (path) usageLogFor(path).append(records);
+}
+
+/** Discussion records as ranked search results; every record carries an id, so its context is never empty. */
+function socialResults(backend: "hn" | "reddit" | "x", records: SourceRecord[], title: (record: SourceRecord, index: number) => string) {
+	return records.map((r, i) => ({ backend, backend_rank: i + 1, title: title(r, i), url: r.url, snippet: r.text, source_id: r.id, source_context: [sourceContext(r)!], ...(r.date_evidence?.length ? { date_evidence: r.date_evidence } : {}) }));
 }
 
 const DISCUSSION_PLATFORMS: ReadonlyArray<string> = ["reddit", "hn", "x"];
@@ -1365,22 +1307,16 @@ export function createWebSearchTool(options: WebToolOptions = {}, store?: Docume
 					let reply;
 					try { reply = await searchHN(query, { type: discussion.type === "comments" ? "comments" : "stories", pages: discussion.pages }, limit, scope!, filters?.freshness); }
 					catch (error) { if (error instanceof Error && /^acquisition_http_(401|403|429):/.test(error.message)) throw new SearchRefusal(error.message); throw error; }
-					return { results: reply.records.map((r, i) => ({ backend: "hn" as const, backend_rank: i + 1, title: r.title ?? r.id, url: r.url, snippet: r.text, source_id: r.id, source_context: [sourceContext(r)!], ...(r.date_evidence?.length ? { date_evidence: r.date_evidence } : {}) })), sourceTruncated: reply.incomplete };
+					return { results: socialResults("hn", reply.records, r => r.title ?? r.id), sourceTruncated: reply.incomplete };
 				} },
 				{ name: "reddit", async run(query, limit, _signal, filters, scope) {
 					const reply = await searchReddit(query, { type: discussion.type === "comments" ? "comments" : "posts", subreddit: discussion.subreddit, pages: discussion.pages }, limit, scope!, filters?.freshness);
-					return { results: reply.records.map((r, i) => {
-						const context = sourceContext(r);
-						return { backend: "reddit" as const, backend_rank: i + 1, title: reply.titles[i] ?? r.id, url: r.url, snippet: r.text, source_id: r.id, ...(context ? { source_context: [context] } : {}), ...(r.date_evidence?.length ? { date_evidence: r.date_evidence } : {}) };
-					}), sourceTruncated: reply.incomplete };
+					return { results: socialResults("reddit", reply.records, (r, i) => reply.titles[i] ?? r.id), sourceTruncated: reply.incomplete };
 				} },
 				...(options.x ? [{ name: "x" as const, async run(query: string, limit: number, _signal: AbortSignal, filters: SearchFilters = {}, scope?: Acquisition) {
 					const reply = await searchX(query, limit, scope!, options.x!, filters.freshness, discussion.pages);
 					if (!secrets.includes(reply.key)) secrets.push(reply.key);
-					return { results: reply.records.map((r, i) => {
-						const context = sourceContext(r);
-						return { backend: "x" as const, backend_rank: i + 1, title: r.author ?? r.id, url: r.url, snippet: r.text, source_id: r.id, ...(context ? { source_context: [context] } : {}), ...(r.date_evidence?.length ? { date_evidence: r.date_evidence } : {}) };
-					}), sourceTruncated: reply.incomplete };
+					return { results: socialResults("x", reply.records, r => r.author ?? r.id), sourceTruncated: reply.incomplete };
 				} }] : []),
 			] : [];
 			const backendByName = new Map([...paidBackends, ...social].map(backend => [backend.name, backend]));
@@ -1871,133 +1807,18 @@ interface ReadMetadata {
 	contentType: string;
 	pageMetadata?: PageMetadata;
 	media?: MediaDiscovery;
-	acquisition: "static" | "rendered" | "reddit_public" | "pdf" | "provider" | "fallback";
+	acquisition: "static" | "rendered" | "pdf" | "provider" | "fallback";
 	finalUrl?: string;
 	settled?: boolean;
-	extraction?: "reducer" | "visible_text" | "atom" | "pdf" | "landmark" | "readability" | "github_api" | "provider_text" | "fallback_text";
+	extraction?: "reducer" | "visible_text" | "pdf" | "landmark" | "readability" | "github_api" | "provider_text" | "fallback_text";
 	provider?: Record<string, unknown>;
 	github?: Record<string, unknown>;
 	pdf?: Record<string, unknown>;
-	warning?: "deadline_snapshot" | typeof REDDIT_PUBLIC_WARNING;
+	warning?: "deadline_snapshot";
 	partial?: boolean;
-	returnedComments?: number;
-	replyHierarchy?: "unavailable";
 	sparse?: boolean;
 	sourceTruncated?: boolean;
 	recoveryReason?: RenderRecoveryReason;
-}
-
-interface AtomEntry {
-	id?: unknown;
-	title?: unknown;
-	author?: { name?: unknown };
-	content?: unknown;
-	link?: unknown;
-}
-
-const ATOM_PARSER = new XMLParser({
-	ignoreAttributes: false,
-	parseAttributeValue: false,
-	parseTagValue: false,
-	processEntities: false,
-	trimValues: false,
-});
-
-
-function atomText(value: unknown): string {
-	return typeof value === "string" ? decodeEntities(value) : "";
-}
-
-function atomContent(entry: AtomEntry): string {
-	const content = entry.content;
-	const encoded =
-		typeof content === "object" && content !== null && !Array.isArray(content)
-			? (content as { "#text"?: unknown })["#text"]
-			: content;
-	const decoded = atomText(encoded);
-	const authored =
-		decoded.match(/<!-- SC_OFF -->([\s\S]*?)<!-- SC_ON -->/i)?.[1] ?? decoded;
-	const withLinks = authored.replace(
-		new RegExp(
-			`<a\\b${ATTRS}href=(?:"([^"]*)"|'([^']*)')${ATTRS}>([\\s\\S]*?)<\\/a>`,
-			"gi",
-		),
-		(_match, doubleQuoted: string, singleQuoted: string, inner: string) => {
-			const href = decodeEntities(doubleQuoted || singleQuoted || "");
-			const label = reduceDocument(inner) || href;
-			if (!/^https?:\/\//i.test(href) && !href.startsWith("/")) return label;
-			return `[${label}](${href})`;
-		},
-	);
-	return reduceDocument(withLinks);
-}
-
-function entryLink(entry: AtomEntry): string | undefined {
-	const links = Array.isArray(entry.link) ? entry.link : [entry.link];
-	for (const link of links) {
-		if (typeof link !== "object" || link === null || Array.isArray(link))
-			continue;
-		const href = (link as { "@_href"?: unknown })["@_href"];
-		if (typeof href === "string" && /^https?:\/\//i.test(href)) return href;
-	}
-	return undefined;
-}
-
-export function parseRedditAtom(raw: string): {
-	text: string;
-	returnedComments: number;
-} {
-	if (raw.length > MAX_RESPONSE_BYTES) {
-		throw new Error(`Reddit Atom response exceeds ${MAX_RESPONSE_BYTES} bytes`);
-	}
-	if (/<!DOCTYPE|<!ENTITY/i.test(raw)) {
-		throw new Error("Reddit Atom document declarations are not allowed");
-	}
-	const validation = XMLValidator.validate(raw, {
-		allowBooleanAttributes: false,
-	});
-	if (validation !== true)
-		throw new Error("Reddit Atom response is invalid XML");
-	const parsed = ATOM_PARSER.parse(raw) as {
-		feed?: { entry?: AtomEntry | AtomEntry[] };
-	};
-	const rawEntries = parsed.feed?.entry;
-	const entries = Array.isArray(rawEntries)
-		? rawEntries
-		: rawEntries
-			? [rawEntries]
-			: [];
-	const post = entries.find((entry) => String(entry.id).startsWith("t3_"));
-	if (!post)
-		throw new Error("Reddit Atom response contains no public post entry");
-	const title = atomText(post.title).trim();
-	const postBody = atomContent(post);
-	if (!title || !postBody) {
-		throw new Error(
-			"Reddit Atom response contains no usable public post signal",
-		);
-	}
-	const author = atomText(post.author?.name).trim();
-	const comments = entries
-		.filter((entry) => String(entry.id).startsWith("t1_"))
-		.map((entry) => ({
-			author: atomText(entry.author?.name).trim() || "unknown author",
-			body: atomContent(entry),
-			link: entryLink(entry),
-		}))
-		.filter((entry) => entry.body.length > 0);
-	const sections = [
-		`# ${title}`,
-		...(author ? [`Posted by ${author}`] : []),
-		postBody,
-		`# Comments — bounded public Atom surface (${comments.length} returned; reply hierarchy unavailable)`,
-		...comments.flatMap((comment) => [
-			`## ${comment.author}`,
-			comment.body,
-			...(comment.link ? [`[comment permalink](${comment.link})`] : []),
-		]),
-	];
-	return { text: sections.join("\n\n"), returnedComments: comments.length };
 }
 
 function visibleText(value: string): string {
@@ -2052,12 +1873,6 @@ function documentInput(
 			: {}),
 		...(metadata.partial ? { partial: true } : {}),
 		...(metadata.sourceTruncated ? { source_truncated: true } : {}),
-		...(metadata.returnedComments === undefined
-			? {}
-			: { returned_comments: metadata.returnedComments }),
-		...(metadata.replyHierarchy
-			? { reply_hierarchy: metadata.replyHierarchy }
-			: {}),
 		...(sparse ? { sparse: true } : {}),
 		...(boundedOutline?.outline.length ? { outline: boundedOutline.outline } : {}),
 		...(boundedOutline?.truncated ? { outline_truncated: true } : {}),
@@ -2359,7 +2174,7 @@ export function createWebReadTool(
 					{
 						headers: {
 							accept: "text/html,text/plain,*/*",
-							"user-agent": USER_AGENT,
+							"user-agent": BROWSER_USER_AGENT,
 						},
 						signal: readRequestSignal(signal),
 					},
@@ -2480,8 +2295,8 @@ export function createWebReadTool(
 				const social = redditRef(parsed.href) || hnItemId(parsed.href) || xPostId(parsed.href);
 				if (!(error instanceof ReadRecoverable) || toolCallId === BATCH_READ_CALL_ID || social || input.pages || input.content_mode || input.ocr || input.include_images) throw error;
 				let key: string | undefined;
-				try { key = options.credentials ? options.credentials.exa?.() : options.exaApiKey ?? process.env.EXA_API_KEY; } catch { throw error; }
-				if (!key || !key.trim() || Buffer.byteLength(key) > 8192 || /[\0-\x1f\x7f]/.test(key)) throw error;
+				try { key = admittedPublicToken(options.credentials ? options.credentials.exa?.() : options.exaApiKey ?? process.env.EXA_API_KEY); } catch { throw error; }
+				if (!key) throw error;
 				signal?.throwIfAborted(); // Cancel stops before the fallback; any other direct failure above keeps its own error (a drained renderer's failure is not masked by the abort).
 				const started = Date.now();
 				let sent = false, outcome = "failed", failure: string | undefined;

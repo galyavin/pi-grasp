@@ -83,6 +83,9 @@ function neverSentError(error) {
 export function wasNeverSent(error) {
     return typeof error === "object" && error !== null && refusedBeforeConnect.has(error);
 }
+/** A destination refused by public-address admission (mixed or non-public DNS answers). */
+export class PublicAddressRefusal extends Error {
+}
 export class PublicConnectionGuard {
     testPolicy;
     constructor(testPolicy) {
@@ -114,10 +117,10 @@ export class PublicConnectionGuard {
             // Reject mixed answers rather than silently selecting a public member: a
             // later family fallback must not turn DNS rebinding into policy choice.
             if (publicCount > 0 && publicCount < answers.length) {
-                throw new Error("web_read hostname has mixed public and private answers");
+                throw new PublicAddressRefusal("web_read hostname has mixed public and private answers");
             }
             if (publicCount === 0) {
-                throw new Error("web_read destination is not publicly routable");
+                throw new PublicAddressRefusal("web_read destination is not publicly routable");
             }
         }
         return answers[0];

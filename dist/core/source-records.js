@@ -1,3 +1,14 @@
+/** Search freshness windows in days. */
+export const FRESHNESS_DAYS = { day: 1, week: 7, month: 30, year: 365 };
+/** One declared date, clipped to 100 characters. */
+export function declaredDate(kind, field, value) {
+    return { kind, field, value: value.slice(0, 100), ...(value.length > 100 ? { truncated: true } : {}) };
+}
+/** Parent and thread ids that records cite but the returned document does not contain. */
+export function recordMissingContext(source, ids) {
+    source.metadata.missing_parent_ids = [...new Set(source.records.flatMap(r => r.parent_id && !ids.has(r.parent_id) ? [r.parent_id] : []))];
+    source.metadata.missing_thread_ids = [...new Set(source.records.flatMap(r => r.thread_id && !ids.has(r.thread_id) ? [r.thread_id] : []))];
+}
 /** Carry only observed identity/relationships, never inferred author or stance. */
 export function sourceContext(record) {
     const { id, kind, representation, author, author_id, parent_id, thread_id, referenced_ids, references } = record;

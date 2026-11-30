@@ -23,7 +23,7 @@ Close Pi instances using the package before updating dependencies or rebuilding/
 
 Updates reuse installed runtimes when dependencies match. If a matching runtime is missing after an update, run `npm run runtime:restore` from the installed package to restore opted-in runtimes. Rolling back dependency versions can reuse a surviving verified generation for those versions.
 
-Use `npm run install:documents -- --rebuild` or `npm run install:chromium -- --rebuild` to replace a damaged runtime. Changing `PYTHON` also builds a new candidate. The working selection stays in place until the replacement passes its checks. If an older package-local runtime has no saved opt-in, rerun its feature installer.
+Use `npm run install:documents -- --rebuild` or `npm run install:chromium -- --rebuild` to replace a damaged runtime. Changing `PYTHON` also builds a new candidate. The working selection stays in place until the replacement passes its checks.
 
 ## Provider rotation
 
