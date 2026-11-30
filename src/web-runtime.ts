@@ -31,6 +31,7 @@ export function browserExecutableAt(directory = runtimePaths().chromium): string
 }
 const PLAYWRIGHT_PACKAGE = require.resolve("playwright/package.json");
 const INSTALL_COMMAND = "npm run install:chromium";
+const BROWSER_CLOSE_DEADLINE_MS = 5000;
 const NAVIGATION_TIMEOUT_MS = 8_000;
 const MINIMUM_DWELL_MS = 3_000;
 const SAMPLE_INTERVAL_MS = 250;
@@ -491,7 +492,14 @@ chromium.launchServer(config).then(s=>{
 	} finally { signal?.removeEventListener("abort", aborted); }
 	return { wsEndpoint: () => endpoint, process: () => child,
 		isExited: () => settled, waitForExit: () => terminal,
-		close: async () => { if (!pipesClosed && !child.stdin.writableEnded) child.stdin.end("close\n"); await terminal; if (closeFailure !== undefined) throw closeFailure; },
+		close: async () => {
+			if (!pipesClosed && !child.stdin.writableEnded) child.stdin.end("close\n");
+			// Chrome can take seconds or longer to exit gracefully. Past the deadline, retire: SIGKILL the owned groups.
+			// The loop still witnesses absence before terminal resolves, so a forced close resolves rather than rejects.
+			const forced = setTimeout(retire, BROWSER_CLOSE_DEADLINE_MS);
+			try { await terminal; } finally { clearTimeout(forced); }
+			if (closeFailure !== undefined) throw closeFailure;
+		},
 		kill: async () => { retire(); await terminal; } };
 }
 

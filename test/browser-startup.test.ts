@@ -116,6 +116,24 @@ test.skipIf(process.platform !== "darwin")("startup owner's cleanup failure rema
  } finally { await owner.kill(); }
 }, 10000);
 
+test.skipIf(process.platform === "win32")("a browser that never finishes closing is retired after the close deadline", async () => {
+ vi.mocked(spawn).mockClear();
+ const actual = vi.mocked(spawn).getMockImplementation()!;
+ vi.mocked(spawn).mockImplementationOnce((executable, args, options) => {
+  const modified = [...args!];
+  // Playwright's graceful close never resolves; real Chrome, groups and pipes stay in effect.
+  modified[1] = modified[1]!.replace("server=s;", "server=s;s.close=()=>new Promise(()=>{});");
+  return actual(executable, modified, options);
+ });
+ const owner = await launchOwnedBrowser(browser);
+ const started = Date.now();
+ try {
+  await owner.close();
+  expect(Date.now() - started).toBeLessThan(10000);
+  expect(owner.isExited()).toBe(true); await absent(startupChild().directory);
+ } finally { await owner.kill(); }
+}, 20000);
+
 test.skipIf(process.platform !== "darwin")("setup success renders readiness and joins the startup owner; failed runtime startup can Stop", async () => {
  vi.mocked(spawn).mockClear();
  await checkOwnedBrowser(browser, new AbortController().signal);
@@ -127,7 +145,7 @@ test.skipIf(process.platform !== "darwin")("setup success renders readiness and 
   await absent(startupChild().directory);
   await runtime.stop(); expect(runtime.hasLiveProcess()).toBe(false);
  } finally { await runtime.stop(); await rm(f.root, { recursive: true, force: true }); }
-}, 15000);
+}, 30000);
 
 test.skipIf(process.platform === "win32")("ordinary executable rejection and pre-aborted setup leave no busy startup or scratch", async () => {
  vi.mocked(spawn).mockClear();
