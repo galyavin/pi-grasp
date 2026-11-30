@@ -3,7 +3,7 @@
 A Pi extension for finding and reading public sources, searching retained papers and books, and inspecting figures and PDFs. See [installation](#install), [tool arguments](#use-the-tools), and [development checks](docs/development.md#develop-and-verify).
 
 ```sh
-pi install npm:pi-grasp@0.2.0
+pi install npm:pi-grasp@0.2.1
 ```
 
 | Tool | Use |
@@ -27,7 +27,7 @@ See [tool loading](docs/tools.md#tool-loading) to preload tools or keep them all
 
 ## Requirements
 
-Requires Node.js **22.19+**, npm and Pi **1.x** starting at **1.1.0**. For managed Git installs, put `git` on `PATH`. Use **Pi 1.6.0** for a fresh setup. Pi supplies the TypeBox **1.3.27** peer. Pi 1.1.0 was verified with the matching `pi-codemode` 1.1.0 dependency. Git and archive installs include the compiled extension and prebuilt locking bindings. Compilation is a maintainer step. Python is a prerequisite for the optional PDF runtime. See [source provenance](docs/provenance.md).
+Requires Node.js **22.19+**, npm and Pi **1.x** from **1.1.0**; use **Pi 1.6.0** or later for a fresh setup. Git installs need `git` on `PATH`. Pi supplies the TypeBox **1.3.27** peer. Every install includes the compiled extension and prebuilt locking bindings, so nothing compiles on your machine. Python is needed only for the optional PDF runtime.
 
 | Feature | Additional requirements |
 | --- | --- |
@@ -36,7 +36,7 @@ Requires Node.js **22.19+**, npm and Pi **1.x** starting at **1.1.0**. For manag
 | Browser rendering and screenshots | Matching Playwright Chromium on a [supported OS](https://playwright.dev/docs/intro#system-requirements). On supported Linux systems, run `npx playwright install-deps chromium` from the installed package directory to use its Playwright version. This may require sudo. See [Windows execution](docs/setup.md#windows-native-owner-helper). |
 | PDF text, OCR and page images | Standard 64-bit CPython **3.12–3.14** with the GIL and venv. The setup preflight accepts macOS 14+ Apple Silicon, Linux glibc 2.28+ x86-64/ARM64, or Windows x86-64 Python. On Debian 12, install `libgl1`, `libglib2.0-0` and `libxcb1`; other Linux distributions need the corresponding shared libraries. See [Windows execution](docs/setup.md#windows-native-owner-helper). |
 | Optional PDF structure | The PDF runtime above, plus a separate offline Docling **2.126.0** environment and prefetched layout/table models; qualified with CPython **3.12**. See [structured PDF setup](docs/setup.md#optional-structured-pdf-evidence). |
-| EG2 document indexing and retrieval | An admitted loopback llama.cpp embedding server; visual indexing also needs the matching vision projection. See [local EG2 setup](docs/setup.md#local-eg2-setup). |
+| Semantic document search (EmbeddingGemma 2, "EG2") | A llama.cpp embedding server on localhost; visual indexing also needs the matching vision projection. See [local EG2 setup](docs/setup.md#local-eg2-setup). |
 
 The full Git lifecycle with Chromium and PDF/OCR was verified on macOS ARM64 and Debian 12 ARM64. Core install and retained text were also verified on macOS x64 under Rosetta and Linux x64 under emulation. The PDF preflight covers the pinned wheels and accepts more platforms than have been tested. Intel Mac, Alpine/musl and native Windows ARM64 Python are unsupported for PDF features.
 
@@ -45,7 +45,7 @@ The full Git lifecycle with Chromium and PDF/OCR was verified on macOS ARM64 and
 Check the intended executable with `pi --version`. Its configuration directory (default `~/.pi/agent`) owns personal packages; Pi binaries sharing it share the package list.
 
 ```sh
-pi install npm:pi-grasp@0.2.0
+pi install npm:pi-grasp@0.2.1
 pi list
 ```
 
@@ -61,7 +61,7 @@ For a project-only installation, add `--local` and run the command **from the pr
 ### From Git or a checkout
 
 ```sh
-pi install git:https://github.com/galyavin/pi-grasp.git@v0.2.0
+pi install git:https://github.com/galyavin/pi-grasp.git@v0.2.1
 ```
 
 Pi clones the source and installs dependencies. To run a local checkout in place instead:
@@ -109,7 +109,7 @@ If a Git clone was removed before cleanup, reinstall the same source in the same
 
 ## Credentials
 
-Set keys in Pi’s launching environment and restart Pi after shell changes. DuckDuckGo and direct public reads work without a key. In standalone Pi, `EXA_API_KEY` also admits [paid page-read fallback](docs/tools.md#web_read).
+Set keys in Pi’s launching environment and restart Pi after shell changes. DuckDuckGo and direct public reads work without a key. In standalone Pi, `EXA_API_KEY` also enables [paid page-read fallback](docs/tools.md#web_read).
 
 | Provider | Variable |
 | --- | --- |
@@ -123,7 +123,7 @@ Set keys in Pi’s launching environment and restart Pi after shell changes. Duc
 
 The GitHub token must have **no private-repository access**. The extension cannot inspect its grants and never imports ambient `gh` credentials. Never commit secrets or include confidential material in public search queries.
 
-The ordinary Pi entry admits these paid search providers with keys at registration and resolves values per call. Adding one requires re-registration. X is available only through an explicit host configuration; no X environment variable is discovered automatically. An [isolated host](docs/embedding.md#embedding-in-an-isolated-pi-host) fixes credential sources while allowing rotation within admitted providers.
+Standalone Pi enables each paid provider whose key is set when the extension loads, and reads the key's value on each call. A newly added provider needs a Pi restart. X is available only through an explicit host configuration; no X environment variable is discovered automatically. An [isolated host](docs/embedding.md#embedding-in-an-isolated-pi-host) fixes credential sources while allowing key rotation within enabled providers.
 
 ## Use the tools
 
