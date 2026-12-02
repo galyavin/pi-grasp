@@ -140,6 +140,16 @@ describe("session document navigation", () => {
 		expect(extract.mock.calls[0]?.[0]).toEqual(Buffer.from("%PDF fixture"));
 		await invoke(tool, { document_id: first.document_id, focus: "witness" });
 		expect(extract).toHaveBeenCalledTimes(1);
+		expect(first.pdf.whole_document).toBeUndefined();
+		await expect(invoke(tool, { document_id: first.document_id, pages: [3] })).rejects.toThrow(/need the url again.*full page$/);
+	});
+	it("points a partly read PDF to the retained library only when the host grants one", async () => {
+		const extract = vi.fn(async (_bytes: Uint8Array, options?: { pages?: number[] }) => ({ text: "pdf", pages: [{ page: 1, start: 0, end: 3, method: "text" as const }], total_pages: options?.pages ? 3 : 1, omitted_pages: options?.pages ? 2 : 0, warnings: [] }));
+		const tool = createWebReadTool(undefined, async () => new Response("%PDF fixture", { headers: { "content-type": "application/pdf" } }), new DocumentStore(), { extract }, undefined, {}, { read: vi.fn() });
+		const partial = await invoke(tool, { url: "https://example.com/a.pdf", pages: [1] });
+		expect(partial.pdf.whole_document).toMatch(/^document_prepare with this url keeps the PDF; document_search .* document_read /);
+		expect((await invoke(tool, { url: "https://example.com/a.pdf" })).pdf.whole_document).toBeUndefined();
+		await expect(invoke(tool, { document_id: partial.document_id, pages: [2] })).rejects.toThrow("document_prepare keeps a whole PDF");
 	});
 	it("recognizes a PDF signature across stream chunks with generic content type", async () => {
 		const extract = vi.fn(async () => ({ text: "pdf", pages: [{ page: 1, start: 0, end: 3, method: "text" as const }], total_pages: 1, omitted_pages: 0, warnings: [] }));

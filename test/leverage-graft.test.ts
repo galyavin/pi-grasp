@@ -112,7 +112,7 @@ it("bounds query fanout at one serial request stream per backend and attributes 
 it("validates query, discussions and metadata budgets before spending any request", async () => {
 	const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
 	const tool = createWebSearchTool({ credentials: keys({ exa: "fixture-secret-e-123456" }) });
-	for (const input of [{ query: "x", queries: ["y"] }, { query: "x", discussions: { platform: "x" } }, { query: "x", discussions: { platform: "reddit", type: "stories" } }, { queries: ["x".repeat(1900), "y".repeat(1900)], max_chars: 2000 }, { query: "x", include_domains: ["https://docs.example/"] }]) await expect(invoke(tool, input)).rejects.toThrow();
+	for (const input of [{ query: "x", queries: ["y", "z", "w"] }, { query: "x", discussions: { platform: "x" } }, { query: "x", discussions: { platform: "reddit", type: "stories" } }, { queries: ["x".repeat(1900), "y".repeat(1900)], max_chars: 2000 }, { query: "x", include_domains: ["https://docs.example/"] }]) await expect(invoke(tool, input)).rejects.toThrow();
 	expect(fetch).not.toHaveBeenCalled();
 });
 

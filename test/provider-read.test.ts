@@ -184,6 +184,14 @@ describe("host fallback reading", () => {
 		expect(fetch).toHaveBeenCalledTimes(payloads.length);
 	});
 
+	it("logs a page the fallback could not fetch as not retrieved, and a wrong answer as no unique result", async () => {
+		const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+		fetch.mockResolvedValueOnce(json({ results: [], statuses: [{ id: url, status: "error", error: { tag: "CRAWL_LIVECRAWL_TIMEOUT", httpStatusCode: 523 } }] }));
+		fetch.mockResolvedValueOnce(json({ results: [{ url: "https://other.example", text: "evidence" }], statuses: [{ id: "https://other.example", status: "success" }] }));
+		for (let i = 0; i < 2; i++) await expect(invoke(tool(), { url })).rejects.toThrow("Request failed: 403 Forbidden");
+		expect(log().map((r) => r.failure)).toEqual(["fallback did not retrieve the requested source", "fallback returned no unique result for the requested URL"]);
+	});
+
 	it("does not fall back for reads it cannot honour, refusals, private shapes or a missing credential", async () => {
 		const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
 		for (const input of [{ url, pages: [1] }, { url, content_mode: "full" }, { url, ocr: "always", pages: [1] }, { url, include_images: true, pages: [1] }]) {

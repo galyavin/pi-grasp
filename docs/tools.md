@@ -22,7 +22,7 @@ To keep all research tools active, set `"toolLoading":"eager"` in `~/.pi/agent/p
 {"queries":["retry semantics","idempotency concurrency exceptions"],"include_domains":["docs.stripe.com"],"freshness":"month","limit":8,"max_chars":8000}
 ```
 
-Supply one `query` or up to three distinct `queries`, strongest standalone formulation first. The host handles [provider rotation](setup.md#provider-rotation) and merges results by URL. Domain filters include subdomains and are enforced locally. `freshness` asks for recency filtering. Declared dates remain unverified.
+Supply one `query` or up to three distinct `queries`, strongest standalone formulation first. Sent together, `query` leads and the total stays at most three. The host handles [provider rotation](setup.md#provider-rotation) and merges results by URL. Domain filters include subdomains and are enforced locally. `freshness` asks for recency filtering. Declared dates remain unverified.
 
 For web search, `coverage:"limited"` means at least one query received no backend answer. Discussion search also reports limited coverage when an acquisition lane does not answer. For a batch, `query_issues` gives the zero-based index and status of each affected variant. `unavailable` means no backend answered, and `filtered` means returned candidates were all excluded locally. If every attempt fails, the caller sees `search is temporarily unavailable; retry after N s`, using the shortest explicit `Retry-After` in that call or 30 seconds by default. If no backend can be routed, it sees `search is unavailable here`. Discussion searches retain their six-request allowance and report `acquisition_requests` and `acquisition_limit`.
 
@@ -100,7 +100,7 @@ Default `render:"auto"` may use Chromium for sparse/challenged HTML or HTTP 403/
 
 GitHub issues/PRs expose structured discussion and patches; `find:"Diff: filename"` selects a patch, not a complete file. Repository/tree/blob URLs resolve a commit and return listings or literal UTF-8 files with `commit_sha`, `blob_sha` and line mappings. Compare `blob_sha` with a search hit's `search_blob_sha`; use a full commit permalink for ambiguous refs. API limits, omissions and any public-HTML fallback are marked.
 
-Pi can make one Exa Contents request after an eligible direct-read failure, such as a timeout, HTTP 5xx, or recoverable block. Standalone Pi uses its admitted `EXA_API_KEY`. SDK hosts grant `exaRead` separately. The fallback can consume quota and returns `acquisition:"fallback"` on success. Policy refusals, cancellation, missing pages, native social URLs, crawl reads, and requests for page selection, OCR, images or `content_mode` skip this fallback. A failed fallback request reports the direct error. A successful fallback snapshot supports normal text navigation. Check the original source to verify freshness, version or layout.
+Pi can make one Exa Contents request after an eligible direct-read failure, such as a timeout, HTTP 5xx, or recoverable block. Standalone Pi uses its admitted `EXA_API_KEY`. SDK hosts grant `exaRead` separately. The fallback can consume quota and returns `acquisition:"fallback"` on success. Policy refusals, cancellation, missing pages, native social URLs, crawl reads, and requests for page selection, OCR, images or `content_mode` skip this fallback. A failed fallback request reports the direct error; the host usage log records `fallback did not retrieve the requested source` when the provider could not fetch the page either. A successful fallback snapshot supports normal text navigation. Check the original source to verify freshness, version or layout.
 
 ## Reusable papers and books
 
@@ -150,7 +150,7 @@ Requires the optional document runtime. Text reads select the first 20 pages by 
 {"url":"https://example.com/report.pdf","pages":[8],"ocr":"always","max_chars":6000}
 ```
 
-For tables, diagrams or equations, add `include_images:true` with **1–3 explicit pages**, optionally alongside forced OCR. Both options require direct URL acquisition and cannot combine with `render:"always"`; forced OCR also excludes `content_mode`. Compare `pdf.source_sha256` across reads because the URL can change. This short-read path does not retain PDF bytes; use `document_prepare` for reusable research sources.
+For tables, diagrams or equations, add `include_images:true` with **1–3 explicit pages**, optionally alongside forced OCR. Both options require direct URL acquisition and cannot combine with `render:"always"`; forced OCR also excludes `content_mode`. Compare `pdf.source_sha256` across reads because the URL can change. This short-read path does not retain PDF bytes, so each URL read downloads the file again. When a read leaves pages out and the retained library is available, `pdf.whole_document` names the route for the whole file; use `document_prepare` for reusable research sources.
 
 Inspect per-page methods, warnings and `visual.omitted_pages`; text/OCR can misread characters and layout. Images are bounded to 8 million pixels/page and 3 MB total PNG bytes. A text-only model receives an explicit image omission. This URL path admits at most 20 MB/1,000 source pages, with at most 20 selected text pages and a 60-second worker deadline. Workers are not an OS sandbox or hard memory limit.
 

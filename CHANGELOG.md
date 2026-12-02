@@ -3,6 +3,19 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `web_read` on a PDF: when a read leaves pages out and the retained library is available, the result's `pdf.whole_document` names the route for the whole file (`document_prepare`, then `document_search` and `document_read`), which needs no further download.
+
+### Changed
+
+- `web_search` accepts `query` and `queries` together: `query` leads, a repeated query counts once, and the total stays at most three. It was refused before.
+- `web_read` messages name the next step: `render` on a file download such as a PDF says to read the URL without `render`; `pages` with `render:"always"` says a PDF is read without render; `document_id` with `render`, `pages` or `content_mode` says a snapshot holds only what its read returned.
+- The host usage log records `fallback did not retrieve the requested source` when the paid read fallback could not fetch a page, instead of `fallback returned no unique result for the requested URL`.
+- README: DuckDuckGo often refuses automated searches; set a search key for regular work.
+
 ## [0.3.0]
 
 ### Changed

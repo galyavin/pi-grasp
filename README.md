@@ -109,7 +109,7 @@ If a Git clone was removed before cleanup, reinstall the same source in the same
 
 ## Credentials
 
-Set keys in Pi’s launching environment and restart Pi after shell changes. DuckDuckGo and direct public reads work without a key. In standalone Pi, `EXA_API_KEY` also enables [paid page-read fallback](docs/tools.md#web_read).
+Set keys in Pi’s launching environment and restart Pi after shell changes. DuckDuckGo and direct public reads work without a key, but DuckDuckGo often refuses automated searches, so set at least one search key for regular work. In standalone Pi, `EXA_API_KEY` also enables [paid page-read fallback](docs/tools.md#web_read).
 
 | Provider | Variable |
 | --- | --- |

@@ -57,7 +57,7 @@ const REQUEST_TIMEOUT_MS = 20_000;
 const SEARCH_PARAMETERS = Type.Object(
 	{
 		query: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
-		queries: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 2000 }), { minItems: 1, maxItems: 3, uniqueItems: true, description: "Up to three distinct variants, strongest standalone query first. Supply query or queries, not both." })),
+		queries: Type.Optional(Type.Array(Type.String({ minLength: 1, maxLength: 2000 }), { minItems: 1, maxItems: 3, uniqueItems: true, description: "Up to three distinct variants, strongest standalone query first. With query too, query leads and the total stays at most three." })),
 		discussions: Type.Optional(Type.Object({
 			platform: Type.Enum(["reddit", "hn", "x"], { type: "string", description: "Search this discussion site instead of the open web." }),
 			type: Type.Optional(Type.Enum(["posts", "comments", "stories"], { type: "string", description: "reddit: posts (default) or comments. hn: stories (default) or comments. x: not used." })),
@@ -1277,8 +1277,9 @@ export function createWebSearchTool(options: WebToolOptions = {}, store?: Docume
 			const { paidBackends, duckduckgo } = refreshed;
 			const secrets = [...refreshed.secrets];
 			const discussion = input.discussions;
-			if ((input.query !== undefined) === (input.queries !== undefined)) throw new Error("Supply exactly one of query or queries");
-			const queries = input.queries ?? [input.query!];
+			if (input.query === undefined && input.queries === undefined) throw new Error("Supply query or queries");
+			// Models often send both; they mean all of them, so query leads the variants.
+			const queries = input.query === undefined ? input.queries! : input.queries?.includes(input.query) ? input.queries : [input.query, ...(input.queries ?? [])];
 			if (!queries.length || queries.length > 3 || new Set(queries).size !== queries.length || queries.some((q) => !q.trim() || q.length > 2000)) throw new Error("Supply 1 to 3 unique nonempty queries, at most 2000 characters each");
 			const limit = input.limit ?? DEFAULT_SEARCH_LIMIT;
 			const budget = input.max_chars ?? 12000;
@@ -1911,7 +1912,10 @@ async function renderedDetails(
 	signal?: AbortSignal,
 ): Promise<Record<string, unknown>> {
 	if (!renderer) throw new ReadRecoverable("web renderer is unavailable");
-	const acquired = await renderer.render(targetUrl, signal);
+	const acquired = await renderer.render(targetUrl, signal).catch((error: unknown) => {
+		// Chromium turns a file URL into a download; the browser's own message names no next step.
+		throw /Download is starting/.test(error instanceof Error ? error.message : "") ? new Error("render cannot open a file download such as a PDF; read this url without render (for a PDF: pages, plus include_images for figures)") : error;
+	});
 	signal?.throwIfAborted();
 	if (htmlObstacle(acquired.html)) throw new ReadRecoverable("content_blocked: browser still shows a challenge; use another source");
 	const prepared = prepareHtml(acquired.html, acquired.finalUrl, acquired.linkHeader, true, store.crawlLinks);
@@ -2054,6 +2058,8 @@ async function fallbackRead(url: string, key: string, input: ReadViewInput, stor
 	const records = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((item) => item && typeof item === "object" && !Array.isArray(item)) : [];
 	// Never attribute the first returned result to the requested URL by position.
 	const matches = records(payload.results).filter((item) => item.id === url || item.url === url);
+	// A page the provider could not fetch comes back as an error status with no result.
+	if (!matches.length && records(payload.statuses).some((item) => item.id === url && item.status === "error")) throw new Error("fallback did not retrieve the requested source");
 	if (matches.length !== 1) throw new Error("fallback returned no unique result for the requested URL");
 	const entry = matches[0]!;
 	if (typeof entry.url !== "string" || entry.url.length > 4096) throw new Error("fallback returned no usable source URL");
@@ -2074,6 +2080,9 @@ async function fallbackRead(url: string, key: string, input: ReadViewInput, stor
 		},
 	}, input, store);
 }
+
+/** Each url read downloads the PDF again and sees at most 20 pages; the retained library does neither. */
+const WHOLE_PDF_HINT = "document_prepare with this url keeps the PDF; document_search then finds text on any page and document_read reads any pages, with no new download";
 
 export function createWebReadTool(
 	renderer?: RenderedAcquirer,
@@ -2113,7 +2122,7 @@ export function createWebReadTool(
 				return result(store.resume(input.cursor));
 			}
 			if (input.document_id) {
-				if (input.render || input.pages || input.content_mode) throw new Error("render, pages and content_mode require a fresh URL acquisition; use full_document_id for the full page");
+				if (input.render || input.pages || input.content_mode) throw new Error(`render, pages and content_mode need the url again: a snapshot holds only what its read returned. full_document_id gives the full page${library ? "; document_prepare keeps a whole PDF for later page reads and search" : ""}`);
 				return result(store.read(input.document_id, input));
 			}
 			let parsed: URL;
@@ -2130,7 +2139,7 @@ export function createWebReadTool(
 			const direct = async () => {
 				const render = input.render ?? "auto";
 				if (render === "always") {
-					if (input.pages) throw new Error("pages cannot be combined with render=always");
+					if (input.pages) throw new Error("pages cannot be combined with render=always; a PDF is read without render");
 					const details = await renderedDetails(
 						renderer,
 						parsed.toString(),
@@ -2208,7 +2217,7 @@ export function createWebReadTool(
 					const { text, images = [], image_omissions = [], ...pdfMetadata } = extracted;
 					const source_sha256 = createHash("sha256").update(bytes).digest("hex");
 					const declared = declaredLinks(undefined, linkHeader, staticUrl);
-					const details = readDetails(text, { url: staticUrl, contentType, acquisition: "pdf", extraction: "pdf", partial: extracted.omitted_pages > 0 || extracted.warnings.length > 0, pdf: { ...pdfMetadata, source_sha256 } }, input, store, declared.links, declared.linksTruncated);
+					const details = readDetails(text, { url: staticUrl, contentType, acquisition: "pdf", extraction: "pdf", partial: extracted.omitted_pages > 0 || extracted.warnings.length > 0, pdf: { ...pdfMetadata, source_sha256, ...(library && extracted.omitted_pages > 0 ? { whole_document: WHOLE_PDF_HINT } : {}) } }, input, store, declared.links, declared.linksTruncated);
 					if (!input.include_images) return result(details);
 					// Attachment is a per-call outcome, never persisted as a snapshot guarantee.
 					details.visual = {

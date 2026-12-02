@@ -110,7 +110,7 @@ describe("provider failure shapes and pre-dispatch rejection", () => {
 		const dispatch = vi.fn(); vi.stubGlobal("fetch", dispatch);
 		const tool = createWebSearchTool(options);
 		for (const input of [
-			{ query: "q", queries: ["q"] }, { queries: ["q", "q"] }, { query: " " },
+			{ query: "q", queries: ["r", "s", "t"] }, { queries: ["q", "q"] }, { query: " " },
 			{ query: "q", discussions: { platform: "x" } }, { query: "q", discussions: { platform: "reddit", type: "stories" } },
 			{ query: "q", max_chars: 1999 }, { query: "q", limit: 0 }, { query: "q", snippet_chars: 99 },
 			{ query: "q", include_domains: ["https://allowed.test/path"] },

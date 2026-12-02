@@ -136,10 +136,17 @@ describe("web_search contract", () => {
 		}
 	});
 
+	it("searches query and queries together, query first, without repeating it", async () => {
+		stub(healthy);
+		expect((await run(tool(allOptions), { query: "q", queries: ["r"] })).queries).toEqual(["q", "r"]);
+		expect((await run(tool(allOptions), { query: "q", queries: ["r", "q"] })).queries).toEqual(["r", "q"]);
+	});
+
 	it("rejects invalid discussions and query shapes without naming a backend", async () => {
 		stub(healthy);
 		const search = tool(allOptions);
-		await expect(run(search, { query: "q", queries: ["r"] })).rejects.toThrow("exactly one of query or queries");
+		await expect(run(search, {})).rejects.toThrow("Supply query or queries");
+		await expect(run(search, { query: "q", queries: ["r", "s", "t"] })).rejects.toThrow("Supply 1 to 3 unique nonempty queries");
 		await expect(run(search, { query: "q", discussions: { platform: "x" } })).rejects.toThrow("X discussions are unavailable here");
 		await expect(run(search, { query: "q", discussions: { platform: "reddit", type: "stories" } })).rejects.toThrow("Invalid discussions type");
 		await expect(run(search, { query: "q", discussions: { platform: "hn", subreddit: "rust" } })).rejects.toThrow("Invalid subreddit name");

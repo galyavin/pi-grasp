@@ -1084,6 +1084,13 @@ describe("web_read", () => {
 		expect(details).toMatchObject({ acquisition: "rendered", rendered: true });
 	});
 
+	it("names the next step when render is asked to open a file download", async () => {
+		const download: RenderedAcquirer = { render: vi.fn(async () => { throw new Error("page.goto: Download is starting"); }) };
+		await expect(invoke(createWebReadTool(download), { url: "https://example.invalid/a.pdf", render: "always" })).rejects.toThrow("render cannot open a file download such as a PDF; read this url without render");
+		const other: RenderedAcquirer = { render: vi.fn(async () => { throw new Error("page.goto: net::ERR_FAILED"); }) };
+		await expect(invoke(createWebReadTool(other), { url: "https://example.invalid/a", render: "always" })).rejects.toThrow("net::ERR_FAILED");
+	});
+
 	it("reports a useful unsettled deadline snapshot honestly", async () => {
 		const details = await invoke(
 			createWebReadTool(
