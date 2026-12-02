@@ -149,7 +149,8 @@ describe("owned Chromium visual acquisition", { timeout: 20_000 }, () => {
 		expect((await runtime.capture(base, { wait_ms: 0 })).width).toBe(1280);
 	});
 	it("identifies a missing selector after waiting, then captures delayed and existing targets", async () => {
-		const bounded = new WebRuntime({ navigationTimeoutMs: 500 }, { publicWebTestPolicy: { allowPrivateOrigins: new Set([base]) } }, process.env.PI_GRASP_TEST_BROWSER);
+		// The timeout also bounds the first page load, which can exceed 500 ms on a cold browser on a slow runner.
+		const bounded = new WebRuntime({ navigationTimeoutMs: 3000 }, { publicWebTestPolicy: { allowPrivateOrigins: new Set([base]) } }, process.env.PI_GRASP_TEST_BROWSER);
 		try {
 			await expect(bounded.capture(base, { selector: "#no-such-trial-element", wait_ms: 0 })).rejects.toThrow("visual_selector_missing");
 			expect((await bounded.capture(base + "/late-element", { selector: "#chart", wait_ms: 0 })).width).toBe(640);

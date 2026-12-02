@@ -3,6 +3,14 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.1]
+
+Publishes the 0.4.0 changes below; the 0.4.0 tag was never published because a browser test timed out on the release runner.
+
+### Fixed
+
+- A browser test no longer assumes the first page load finishes within 500 ms.
+
 ## [0.4.0]
 
 ### Added
