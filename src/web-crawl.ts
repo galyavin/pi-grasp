@@ -74,9 +74,12 @@ export function createWebCrawlTool(store: DocumentStore, read: ReadDocument, fet
 					// Keep acquisition provenance bounded too; full records remain in the snapshot.
 					if (JSON.stringify(details).length > budget) { details.acquisitions_omitted = details.acquisitions.length; details.acquisitions = []; }
 					if (JSON.stringify(details).length > budget) throw new Error("Map metadata exceeds max_total_chars");
+					// Each listed link adds its JSON plus a comma; the first needs no comma, hence the -1.
+					let size = JSON.stringify(details).length - 1;
 					for (const link of links) {
+						size += JSON.stringify(link).length + 1;
+						if (size > budget) { details.output_truncated = true; break; }
 						shown.push(link);
-						if (JSON.stringify(details).length > budget) { shown.pop(); details.output_truncated = true; break; }
 					}
 					return result(details);
 				} finally { activeBatch = false; }

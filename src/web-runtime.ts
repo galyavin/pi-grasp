@@ -23,9 +23,11 @@ import {
 const require = createRequire(import.meta.url);
 // Load Playwright without changing process-wide browser selection. Each runtime
 // passes an explicit executable, so multiple hosts cannot capture one another's path.
-const { chromium } = require("playwright") as typeof import("playwright");
+// Loaded on first use: the require costs about 135 ms, and most Pi starts never render.
+let playwright: typeof import("playwright") | undefined;
+const chromium = () => (playwright ??= require("playwright") as typeof import("playwright")).chromium;
 export function browserExecutableAt(directory = runtimePaths().chromium): string {
- const parts = chromium.executablePath().split(sep);
+ const parts = chromium().executablePath().split(sep);
  const start = parts.findIndex(part => /^chromium-\d+$/.test(part));
  if (start < 0) throw new Error("Unsupported Playwright Chromium layout");
  return join(directory, ...parts.slice(start));
@@ -521,7 +523,7 @@ export async function checkOwnedBrowser(executablePath: string, signal: AbortSig
 	try {
 		owner = await launchOwnedBrowser(executablePath, nativeOwnerHelperPath, 15000, signal);
 		signal.throwIfAborted();
-		const client = await chromium.connect(owner.wsEndpoint(), { timeout: 15000 });
+		const client = await chromium().connect(owner.wsEndpoint(), { timeout: 15000 });
 		const page = await client.newPage();
 		await page.setContent("<title>not ready</title><script>document.title='pi-grasp ready'</script>", { timeout: 15000 });
 		if (await page.title() !== "pi-grasp ready") throw new Error("Bundled browser did not render the readiness HTML title");
@@ -696,7 +698,7 @@ export class WebRuntime implements RenderedAcquirer, VisualAcquirer {
 		this.child = server.process();
 		try {
 			await this.instrumentation?.pauseAt?.("launch");
-			const browser = await chromium.connect(server.wsEndpoint(), {
+			const browser = await chromium().connect(server.wsEndpoint(), {
 				timeout: this.budgets.navigationTimeoutMs,
 			});
 			this.browser = browser;

@@ -560,9 +560,7 @@ async function request(
 	const response = await fetchResponse(target, init, fetchImpl);
 	if (!response.ok) {
 		disposePublicResponse(response);
-		throw new Error(
-			`Request failed: ${response.status} ${response.statusText}`,
-		);
+		throw new HttpFailure(response.status, response.statusText, {});
 	}
 	return response;
 }
@@ -1160,9 +1158,6 @@ function probeFailure(name: PaidBackendName | "duckduckgo", error: unknown): Pro
 		return { provider: { name, state: "failed", cause: error.status === 429 ? "rate_limited" : error.status >= 500 ? "server_error" : "http_error", status: error.status }, transient };
 	}
 	if (isTransportFailure(error)) return { provider: { name, state: "failed", cause: "unreachable" }, transient: true };
-	// The keyless backend's plain request() reports a bad status as "Request failed: <status> ...".
-	const status = error instanceof Error ? Number(/^Request failed: (\d{3})\b/.exec(error.message)?.[1]) : NaN;
-	if (status) return probeFailure(name, new HttpFailure(status, "", {}));
 	return { provider: { name, state: "failed", cause: error instanceof SearchRefusal ? "refused" : "bad_response" }, transient: false };
 }
 

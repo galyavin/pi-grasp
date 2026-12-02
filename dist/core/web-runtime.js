@@ -16,9 +16,11 @@ import { assertPublicUrlShape, PublicConnectProxy, PublicWebClient, } from "./pu
 const require = createRequire(import.meta.url);
 // Load Playwright without changing process-wide browser selection. Each runtime
 // passes an explicit executable, so multiple hosts cannot capture one another's path.
-const { chromium } = require("playwright");
+// Loaded on first use: the require costs about 135 ms, and most Pi starts never render.
+let playwright;
+const chromium = () => (playwright ??= require("playwright")).chromium;
 export function browserExecutableAt(directory = runtimePaths().chromium) {
-    const parts = chromium.executablePath().split(sep);
+    const parts = chromium().executablePath().split(sep);
     const start = parts.findIndex(part => /^chromium-\d+$/.test(part));
     if (start < 0)
         throw new Error("Unsupported Playwright Chromium layout");
@@ -517,7 +519,7 @@ export async function checkOwnedBrowser(executablePath, signal, nativeOwnerHelpe
     try {
         owner = await launchOwnedBrowser(executablePath, nativeOwnerHelperPath, 15000, signal);
         signal.throwIfAborted();
-        const client = await chromium.connect(owner.wsEndpoint(), { timeout: 15000 });
+        const client = await chromium().connect(owner.wsEndpoint(), { timeout: 15000 });
         const page = await client.newPage();
         await page.setContent("<title>not ready</title><script>document.title='pi-grasp ready'</script>", { timeout: 15000 });
         if (await page.title() !== "pi-grasp ready")
@@ -694,7 +696,7 @@ export class WebRuntime {
         this.child = server.process();
         try {
             await this.instrumentation?.pauseAt?.("launch");
-            const browser = await chromium.connect(server.wsEndpoint(), {
+            const browser = await chromium().connect(server.wsEndpoint(), {
                 timeout: this.budgets.navigationTimeoutMs,
             });
             this.browser = browser;

@@ -81,13 +81,15 @@ export function createWebCrawlTool(store, read, fetch) {
                     }
                     if (JSON.stringify(details).length > budget)
                         throw new Error("Map metadata exceeds max_total_chars");
+                    // Each listed link adds its JSON plus a comma; the first needs no comma, hence the -1.
+                    let size = JSON.stringify(details).length - 1;
                     for (const link of links) {
-                        shown.push(link);
-                        if (JSON.stringify(details).length > budget) {
-                            shown.pop();
+                        size += JSON.stringify(link).length + 1;
+                        if (size > budget) {
                             details.output_truncated = true;
                             break;
                         }
+                        shown.push(link);
                     }
                     return result(details);
                 }

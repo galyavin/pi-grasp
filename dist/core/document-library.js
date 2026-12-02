@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { setImmediate as yieldLoop } from "node:timers/promises";
+import { setTimeout as delay, setImmediate as yieldLoop } from "node:timers/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, readdir, rename, rm, lstat, realpath } from "node:fs/promises";
 import { basename, extname, isAbsolute, join, resolve } from "node:path";
@@ -15,16 +15,6 @@ import { nativeLocks } from "./native-locks.js";
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const contention = (error) => ["EAGAIN", "EWOULDBLOCK"].includes(error.code ?? "");
 const ADMISSION_MS = 60_000;
-function admissionPause(signal) {
-    return new Promise((resolve, reject) => {
-        const finish = () => { signal.removeEventListener("abort", abort); resolve(); };
-        const timer = setTimeout(finish, 20);
-        const abort = () => { clearTimeout(timer); signal.removeEventListener("abort", abort); reject(signal.reason); };
-        signal.addEventListener("abort", abort, { once: true });
-        if (signal.aborted)
-            abort();
-    });
-}
 const SOURCE = /^src_[a-f0-9]{64}$/;
 const REVISION = /^[a-f0-9]{64}$/;
 const OWNED_DATA = /^(?:[a-f0-9]{64}\.source|[a-f0-9]{64}-[a-f0-9]{64}(?:-[0-9]+)?\.text|[a-f0-9]{64}\.(?:vector|layout))$/;
@@ -145,7 +135,8 @@ export class DocumentLibrary {
                 }
                 if (Date.now() >= deadline)
                     throw new Error("document_store_admission_timeout: store custody did not become available within 60000ms; retry or cancel the holder");
-                await admissionPause(signal);
+                // An abort ends the pause; the loop's throwIfAborted then throws signal.reason.
+                await delay(20, undefined, { signal }).catch(() => { });
             }
             // Persistent objects are never unlinked/renamed. No PID recovery or
             // claim of descendant retirement follows from automatic kernel unlock.

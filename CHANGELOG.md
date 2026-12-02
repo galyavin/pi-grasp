@@ -3,6 +3,13 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.3]
+
+### Changed
+
+- Pi starts about 135 ms faster: the browser library now loads on the first render instead of at startup.
+- `web_crawl` in map mode sizes its listed links in one pass; before, it re-measured the whole result for every link, which slowed large `max_total_chars` budgets.
+
 ## [0.4.2]
 
 ### Fixed

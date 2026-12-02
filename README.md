@@ -3,7 +3,7 @@
 A Pi extension for finding and reading public sources, searching retained papers and books, and inspecting figures and PDFs. See [installation](#install), [tool arguments](#use-the-tools), and [development checks](docs/development.md#develop-and-verify).
 
 ```sh
-pi install npm:pi-grasp@0.4.2
+pi install npm:pi-grasp@0.4.3
 ```
 
 | Tool | Use |
@@ -45,7 +45,7 @@ The full Git lifecycle with Chromium and PDF/OCR was verified on macOS ARM64 and
 Check the intended executable with `pi --version`. Its configuration directory (default `~/.pi/agent`) owns personal packages; Pi binaries sharing it share the package list.
 
 ```sh
-pi install npm:pi-grasp@0.4.2
+pi install npm:pi-grasp@0.4.3
 pi list
 ```
 
@@ -61,7 +61,7 @@ For a project-only installation, add `--local` and run the command **from the pr
 ### From Git or a checkout
 
 ```sh
-pi install git:https://github.com/galyavin/pi-grasp.git@v0.4.2
+pi install git:https://github.com/galyavin/pi-grasp.git@v0.4.3
 ```
 
 Pi clones the source and installs dependencies. To run a local checkout in place instead:
