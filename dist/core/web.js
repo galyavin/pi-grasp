@@ -987,7 +987,7 @@ export function createWebSearchTool(options = {}, store) {
             if (input.query === undefined && input.queries === undefined)
                 throw new Error("Supply query or queries");
             // Models often send both; they mean all of them, so query leads the variants.
-            const queries = input.query === undefined ? input.queries : input.queries?.includes(input.query) ? input.queries : [input.query, ...(input.queries ?? [])];
+            const queries = input.query === undefined ? input.queries : [input.query, ...(input.queries ?? []).filter((query) => query !== input.query)];
             if (!queries.length || queries.length > 3 || new Set(queries).size !== queries.length || queries.some((q) => !q.trim() || q.length > 2000))
                 throw new Error("Supply 1 to 3 unique nonempty queries, at most 2000 characters each");
             const limit = input.limit ?? DEFAULT_SEARCH_LIMIT;

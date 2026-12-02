@@ -3,6 +3,12 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.2]
+
+### Fixed
+
+- `web_search` with both `query` and `queries`: `query` now leads even when `queries` also contains it, as documented; before, it kept its place in `queries`.
+
 ## [0.4.1]
 
 Publishes the 0.4.0 changes below; the 0.4.0 tag was never published because a browser test timed out on the release runner.

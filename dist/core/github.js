@@ -8,7 +8,7 @@ import { admittedPublicToken } from "./github-read.js";
 const CLOSED = { additionalProperties: false };
 const GITHUB_ORIGIN = "https://api.github.com";
 const GITHUB_API_VERSION = "2026-03-10";
-const GITHUB_USER_AGENT = "pi-grasp/0.4.1";
+const GITHUB_USER_AGENT = "pi-grasp/0.4.2";
 const GITHUB_ACCEPT = "application/vnd.github.text-match+json";
 const MAX_RESPONSE_BYTES = 4_000_000;
 const CALL_DEADLINE_MS = 20_000;

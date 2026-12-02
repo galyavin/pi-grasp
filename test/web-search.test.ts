@@ -139,7 +139,7 @@ describe("web_search contract", () => {
 	it("searches query and queries together, query first, without repeating it", async () => {
 		stub(healthy);
 		expect((await run(tool(allOptions), { query: "q", queries: ["r"] })).queries).toEqual(["q", "r"]);
-		expect((await run(tool(allOptions), { query: "q", queries: ["r", "q"] })).queries).toEqual(["r", "q"]);
+		expect((await run(tool(allOptions), { query: "q", queries: ["r", "q"] })).queries).toEqual(["q", "r"]);
 	});
 
 	it("rejects invalid discussions and query shapes without naming a backend", async () => {
