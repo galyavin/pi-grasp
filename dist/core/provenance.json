@@ -2,7 +2,7 @@
   "schema": "pi-grasp/core-provenance/v1",
   "compiler": "typescript@5.9.3",
   "modules": {
-    "src/web.ts": "03b8367fd1342d7310a40777300e292a9d594e5058f8cac257b1b4fd5e9b8340",
+    "src/web.ts": "4dfb95af87a12fed42054549e67ae8556bc948f2cabeaac653990af6a0bdb56d",
     "src/public-web.ts": "7fc157605c03e2b0278af0ed2e1f667c51cb9787d2a98a66244aa69a2d5f0625",
     "src/web-runtime.ts": "c406c2305302a228b8b3967d5f1f8d9d0f8616900dd2d577e9b25a0defedb364",
     "src/github.ts": "f6e202e68c9773e3757196ca2603e960caa91be6688305a1be735aee51323191",
@@ -99,7 +99,7 @@
     "runtime-fixtures/scanned.pdf": "db943e9304c76d5d97bb9c403c4c2faeefe5109d814b3a1fd4044d141da3317d"
   },
   "artifacts": {
-    "dist/core/web.js": "444052c41e6716974ba6bb51ba6a361785b7eef5ac6e724911c8a506cae7c762",
+    "dist/core/web.js": "a2f7377ae46e8a14e0dbfbdb078e2057751521f8140662b59a68f4471c8f40fd",
     "dist/core/web.d.ts": "7344c2fe044d8a68cc664159cd56064974a54fc24b6283e8293be4f07e9a5613",
     "dist/core/public-web.js": "15ea27eb275360bceb5808b57634ed95c90468cd9d0b59d458b670e5c212c047",
     "dist/core/public-web.d.ts": "f28bb9cdf20e8598edeb207c3fd02322cc78b1f15a78e1796277aea579ea3da6",

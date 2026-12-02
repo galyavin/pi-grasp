@@ -1201,6 +1201,8 @@ export async function probeSearchReadiness(
 	options: WebToolOptions & Required<Pick<WebToolOptions, "credentials">>,
 	probe: ProbeOptions = {},
 ): Promise<SearchReadiness> {
+	// Plain-JavaScript callers of 0.2.x would otherwise get a silent "no key" for every provider.
+	if (!options?.credentials) throw new Error("probeSearchReadiness requires `credentials` resolvers since 0.3.0; it no longer reads `*ApiKey` options or environment variables. Example: `{ credentials: { exa: () => process.env.EXA_API_KEY } }`; `{ credentials: {} }` gives a keyless check.");
 	const configuration = resolveSearchConfiguration(options);
 	const byName = new Map(configuration.paidBackends.map((backend) => [backend.name, backend]));
 	const attempt = (backend: SearchBackend) => probeBackend(backend, probe);

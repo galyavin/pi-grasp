@@ -38,6 +38,16 @@ const healthy: Handler = (name) => answer(name);
 const state = (r: Awaited<ReturnType<typeof probeSearchReadiness>>, name: string) => r.providers.find((p) => p.name === name);
 
 describe("probeSearchReadiness", () => {
+	it("rejects 0.2.x calls without credentials with a migration message, and keeps the keyless check", async () => {
+		const untyped = probeSearchReadiness as (...args: unknown[]) => ReturnType<typeof probeSearchReadiness>;
+		await expect(untyped()).rejects.toThrow("requires `credentials` resolvers since 0.3.0");
+		await expect(untyped({ exaApiKey: KEYS.exa })).rejects.toThrow("requires `credentials` resolvers since 0.3.0");
+		const r = await probe(healthy, { ...ENDPOINTS, credentials: {} }).run();
+		expect(r.selected).toEqual([]);
+		expect(state(r, "exa")).toEqual({ name: "exa", state: "blocked", cause: "no key" });
+		expect(state(r, "duckduckgo")).toEqual({ name: "duckduckgo", state: "ok" });
+	});
+
 	it("is ready with every provider healthy and lists working credentialed providers in order", async () => {
 		const p = probe(healthy);
 		const r = await p.run();
