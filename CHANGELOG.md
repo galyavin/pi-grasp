@@ -3,6 +3,12 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.5]
+
+### Changed
+
+- Image reads drop a duplicate stream check left over from 0.4.4. Results and error messages are unchanged.
+
 ## [0.4.4]
 
 ### Changed

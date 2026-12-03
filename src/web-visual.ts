@@ -14,7 +14,7 @@ async function imageBytes(response: Response, signal: AbortSignal): Promise<Buff
 		return (await readBody(response, MAX_IMAGE_BYTES, { signal, tooLarge: () => new Error("image_byte_limit: at most 3000000 encoded bytes") })).bytes;
 	} catch (error) {
 		disposePublicResponse(response);
-		if (response.body && !response.body.locked) await response.body.cancel().catch(() => undefined);
+		await response.body?.cancel().catch(() => undefined);
 		throw error;
 	}
 }

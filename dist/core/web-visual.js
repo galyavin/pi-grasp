@@ -17,8 +17,7 @@ async function imageBytes(response, signal) {
     }
     catch (error) {
         disposePublicResponse(response);
-        if (response.body && !response.body.locked)
-            await response.body.cancel().catch(() => undefined);
+        await response.body?.cancel().catch(() => undefined);
         throw error;
     }
 }
