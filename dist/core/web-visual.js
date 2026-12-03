@@ -3,7 +3,7 @@ import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { assertPublicUrlShape, disposePublicResponse, PublicWebClient, readBody } from "./public-web.js";
 import { inspectImage, MAX_IMAGE_BYTES } from "./media.js";
-/** Cancel and join the acquired body's reader, including injected streams that ignore fetch's signal. */
+/** Refuses an aborted, failed, oversized or empty response without reading it; readBody cleans up its own failures. */
 async function imageBytes(response, signal) {
     try {
         signal.throwIfAborted();
@@ -13,13 +13,13 @@ async function imageBytes(response, signal) {
             throw new Error("image_byte_limit: at most 3000000 encoded bytes");
         if (!response.body)
             throw new Error("invalid_image: empty response");
-        return (await readBody(response, MAX_IMAGE_BYTES, { signal, tooLarge: () => new Error("image_byte_limit: at most 3000000 encoded bytes") })).bytes;
     }
     catch (error) {
         disposePublicResponse(response);
         await response.body?.cancel().catch(() => undefined);
         throw error;
     }
+    return (await readBody(response, MAX_IMAGE_BYTES, { signal, tooLarge: () => new Error("image_byte_limit: at most 3000000 encoded bytes") })).bytes;
 }
 export function createWebViewTool(renderer, fetchImpl) {
     const client = new PublicWebClient(), fetch = fetchImpl ?? client.fetch.bind(client);

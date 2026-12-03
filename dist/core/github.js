@@ -8,7 +8,7 @@ import { admittedPublicToken } from "./github-read.js";
 const CLOSED = { additionalProperties: false };
 const GITHUB_ORIGIN = "https://api.github.com";
 const GITHUB_API_VERSION = "2026-03-10";
-const GITHUB_USER_AGENT = "pi-grasp/0.4.5";
+const GITHUB_USER_AGENT = "pi-grasp/0.4.6";
 const GITHUB_ACCEPT = "application/vnd.github.text-match+json";
 const MAX_RESPONSE_BYTES = 4_000_000;
 const CALL_DEADLINE_MS = 20_000;
@@ -1149,6 +1149,7 @@ export class GitHubSearchRuntime {
             return (await readBody(response, MAX_RESPONSE_BYTES, { signal, tooLarge: () => new ResponseTooLarge("GitHub response exceeded the body ceiling") })).bytes.toString("utf8");
         }
         catch (error) {
+            // readBody cannot reach responseOwners: this destroys the GitHub socket and waits for its close.
             await cancelResponse(response);
             if (signal.aborted)
                 throw new RequestCancelled("request cancelled");

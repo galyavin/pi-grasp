@@ -4,19 +4,19 @@ import { Type } from "typebox";
 import { assertPublicUrlShape, disposePublicResponse, PublicWebClient, readBody } from "./public-web.js";
 import { inspectImage, MAX_IMAGE_BYTES, type VisualAcquirer } from "./media.js";
 
-/** Cancel and join the acquired body's reader, including injected streams that ignore fetch's signal. */
+/** Refuses an aborted, failed, oversized or empty response without reading it; readBody cleans up its own failures. */
 async function imageBytes(response: Response, signal: AbortSignal): Promise<Buffer> {
 	try {
 		signal.throwIfAborted();
 		if (!response.ok) throw new Error(`Image request failed: HTTP ${response.status}`);
 		if (Number(response.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("image_byte_limit: at most 3000000 encoded bytes");
 		if (!response.body) throw new Error("invalid_image: empty response");
-		return (await readBody(response, MAX_IMAGE_BYTES, { signal, tooLarge: () => new Error("image_byte_limit: at most 3000000 encoded bytes") })).bytes;
 	} catch (error) {
 		disposePublicResponse(response);
 		await response.body?.cancel().catch(() => undefined);
 		throw error;
 	}
+	return (await readBody(response, MAX_IMAGE_BYTES, { signal, tooLarge: () => new Error("image_byte_limit: at most 3000000 encoded bytes") })).bytes;
 }
 
 export function createWebViewTool(renderer?: VisualAcquirer, fetchImpl?: (url: string, init?: RequestInit) => Promise<Response>) {

@@ -3,6 +3,12 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.6]
+
+### Changed
+
+- Image reads clean up a refused response only before reading it; the shared reader already cleans up its own failures, so a failed read is no longer disposed and cancelled twice. Results and error messages are unchanged.
+
 ## [0.4.5]
 
 ### Changed

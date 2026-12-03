@@ -8,6 +8,7 @@ import {
 	PublicConnectProxy,
 	PublicWebClient,
 	readBody,
+	redactSecrets,
 } from "../src/public-web.js";
 
 const servers = new Set<Server>();
@@ -250,4 +251,10 @@ describe("readBody", () => {
 		const body = await readBody(new Response(null), 10);
 		expect([body.bytes.length, body.complete]).toEqual([0, true]);
 	});
+});
+
+it("redactSecrets replaces every nonempty secret in nested strings and leaves other values", () => {
+	const value = { a: "k1 and k2", list: ["x k1", 3, null], nested: { b: "k2k2" }, flag: true };
+	expect(redactSecrets(value, ["k1", "k2"])).toEqual({ a: "[redacted] and [redacted]", list: ["x [redacted]", 3, null], nested: { b: "[redacted][redacted]" }, flag: true });
+	expect(redactSecrets("text", ["", "x"])).toBe("te[redacted]t");
 });
