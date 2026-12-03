@@ -2,7 +2,7 @@ import { load } from "cheerio";
 import { XMLValidator } from "fast-xml-parser";
 import { createGunzip } from "node:zlib";
 import { finished } from "node:stream/promises";
-import { assertPublicUrlShape, disposePublicResponse } from "./public-web.js";
+import { assertPublicUrlShape, disposePublicResponse, readBody } from "./public-web.js";
 const MAX_BYTES = 4_000_000;
 const MAX_LINKS = 5000;
 const MAX_LINK_BYTES = 1_000_000;
@@ -80,34 +80,10 @@ export function parseSitemap(raw, source) {
     return { links: [...links.values()], truncated, kind };
 }
 async function readBytes(response, maxBytes, signal) {
-    const reader = response.body?.getReader();
-    if (!reader) {
-        disposePublicResponse(response);
-        return Buffer.alloc(0);
-    }
-    const parts = [];
-    let bytes = 0;
-    let cancellation;
-    const cancel = () => { cancellation ??= reader.cancel(signal?.reason).catch(() => { }); };
-    signal?.addEventListener("abort", cancel, { once: true });
     try {
-        while (true) {
-            signal?.throwIfAborted();
-            const item = await reader.read();
-            if (item.done)
-                break;
-            bytes += item.value.length;
-            if (bytes > maxBytes)
-                throw new Error("Sitemap response byte limit");
-            parts.push(item.value);
-        }
-        return Buffer.concat(parts);
+        return (await readBody(response, maxBytes, { signal, tooLarge: () => new Error("Sitemap response byte limit") })).bytes;
     }
     finally {
-        signal?.removeEventListener("abort", cancel);
-        cancel();
-        await cancellation;
-        reader.releaseLock();
         disposePublicResponse(response);
     }
 }

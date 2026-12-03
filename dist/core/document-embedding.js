@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { readBody } from "./public-web.js";
 export const DOCUMENT_VIEWS = ["text", "semantic", "visual", "ocr", "structure"];
 /** Frozen execution authority, independent of saved coverage or encoder capability.
  * Omission preserves ordinary-Pi defaults. Visual means image-vector indexing/
@@ -51,27 +52,10 @@ export function createLocalEmbeddingClient(config) {
     const request = async (input, timeout, signal) => {
         const combined = signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout);
         const response = await fetch(endpoint, { method: "POST", redirect: "error", signal: combined, headers: { "content-type": "application/json" }, body: JSON.stringify({ input, encoding_format: "float" }) });
-        let size = 0;
-        const parts = [];
-        const reader = response.body?.getReader();
-        try {
-            if (reader)
-                for (;;) {
-                    const next = await reader.read();
-                    if (next.done)
-                        break;
-                    size += next.value.byteLength;
-                    if (size > 2_000_000)
-                        throw new Error("embedding response exceeds byte bound");
-                    parts.push(next.value);
-                }
-        }
-        finally {
-            await reader?.cancel().catch(() => { });
-        }
+        const { bytes } = await readBody(response, 2_000_000, { tooLarge: () => new Error("embedding response exceeds byte bound") });
         if (!response.ok)
             throw new Error(`local embedding request failed: HTTP ${response.status}`);
-        const body = JSON.parse(Buffer.concat(parts).toString("utf8"));
+        const body = JSON.parse(bytes.toString("utf8"));
         if (!Array.isArray(body.data) || body.data.length !== input.length)
             throw new Error("embedding response count differs from request");
         const seen = new Set();

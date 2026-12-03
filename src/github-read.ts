@@ -1,4 +1,5 @@
 import type { DocumentLink } from "./documents.js";
+import { readBody } from "./public-web.js";
 import { GitHubRefNotFoundError, GitHubSourceError, readRepository, repositoryTarget } from "./github-files.js";
 
 type Json = Record<string, any>;
@@ -13,20 +14,8 @@ export function githubTarget(value: string): Target | undefined {
 	return { owner: match[1]!, repo: match[2]!, kind: match[3] as Target["kind"], number: match[4]!, anchor: url.hash };
 }
 async function jsonResponse(response: Response, signal: AbortSignal): Promise<any> {
-	const reader = response.body?.getReader();
-	if (!reader) throw new Error("empty GitHub response");
-	const chunks: Uint8Array[] = []; let bytes = 0;
-	try {
-		while (true) {
-			signal.throwIfAborted();
-			const part = await reader.read();
-			if (part.done) break;
-			bytes += part.value.byteLength;
-			if (bytes > 2_000_000) throw new Error("GitHub response exceeds 2 MB");
-			chunks.push(part.value);
-		}
-		return JSON.parse(Buffer.concat(chunks).toString("utf8"));
-	} finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
+	if (!response.body) throw new Error("empty GitHub response");
+	return JSON.parse((await readBody(response, 2_000_000, { signal, tooLarge: () => new Error("GitHub response exceeds 2 MB") })).bytes.toString("utf8"));
 }
 const scalar = (value: unknown, max = 1000): string => typeof value === "string" ? value.slice(0, max) : value === null ? "none" : value === undefined ? "unknown" : String(value).slice(0, max);
 const body = (value: unknown, max: number): string => typeof value === "string" ? value.slice(0, max) + (value.length > max ? "\n[body truncated]" : "") : "";

@@ -3,7 +3,7 @@ import { XMLValidator } from "fast-xml-parser";
 import { createGunzip } from "node:zlib";
 import { finished } from "node:stream/promises";
 import type { DocumentLink } from "./documents.js";
-import { assertPublicUrlShape, disposePublicResponse } from "./public-web.js";
+import { assertPublicUrlShape, disposePublicResponse, readBody } from "./public-web.js";
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 const MAX_BYTES = 4_000_000;
@@ -66,26 +66,8 @@ export function parseSitemap(raw: string, source: string): { links: DocumentLink
 }
 
 async function readBytes(response: Response, maxBytes: number, signal?: AbortSignal): Promise<Buffer> {
-	const reader = response.body?.getReader();
-	if (!reader) { disposePublicResponse(response); return Buffer.alloc(0); }
-	const parts: Uint8Array[] = []; let bytes = 0;
-	let cancellation: Promise<void> | undefined;
-	const cancel = () => { cancellation ??= reader.cancel(signal?.reason).catch(() => {}); };
-	signal?.addEventListener("abort", cancel, { once: true });
-	try {
-		while (true) {
-			signal?.throwIfAborted();
-			const item = await reader.read(); if (item.done) break;
-			bytes += item.value.length;
-			if (bytes > maxBytes) throw new Error("Sitemap response byte limit");
-			parts.push(item.value);
-		}
-		return Buffer.concat(parts);
-	} finally {
-		signal?.removeEventListener("abort", cancel);
-		cancel(); await cancellation;
-		reader.releaseLock(); disposePublicResponse(response);
-	}
+	try { return (await readBody(response, maxBytes, { signal, tooLarge: () => new Error("Sitemap response byte limit") })).bytes; }
+	finally { disposePublicResponse(response); }
 }
 
 /** Also handles .gz files (distinct from HTTP Content-Encoding decompression). */

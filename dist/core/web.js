@@ -7,7 +7,7 @@ import { DocumentStore, DocumentStorageLimitError, prepareHtml, validateReadSele
 import { declaredLinks } from "./declared-links.js";
 import { MAX_PDF_BYTES, MAX_PDF_IMAGE_PAGES } from "./document-worker.js";
 import { usageLogFor } from "./usage-log.js";
-import { assertPublicUrlShape, assertPublicProviderUrl, disposePublicResponse, wasNeverSent } from "./public-web.js";
+import { assertPublicUrlShape, assertPublicProviderUrl, disposePublicResponse, readBody, redactSecrets, wasNeverSent } from "./public-web.js";
 import { htmlObstacle, mainContent } from "./html-content.js";
 import { admittedPublicToken, createGitHubReader } from "./github-read.js";
 import { GitHubSourceError } from "./github-files.js";
@@ -342,64 +342,21 @@ function parseDuckDuckGoCandidates(html, limit) {
     return results;
 }
 async function readBounded(response, maxBytes = MAX_RESPONSE_BYTES) {
-    const body = response.body;
-    if (!body)
-        return { text: "", complete: true };
     const rawLength = response.headers.get("content-length");
-    const declaredLength = !response.headers.has("content-encoding") &&
+    const expected = !response.headers.has("content-encoding") &&
         rawLength !== null &&
         /^\d+$/.test(rawLength) &&
         Number.isSafeInteger(Number(rawLength))
         ? Number(rawLength)
         : undefined;
-    const reader = body.getReader();
-    const decoder = new TextDecoder();
-    const chunks = [];
-    let total = 0;
-    let complete = false;
-    try {
-        for (;;) {
-            if (declaredLength !== undefined && total === declaredLength) {
-                complete = true;
-                break;
-            }
-            const { done, value } = await reader.read();
-            if (done) {
-                complete = true;
-                break;
-            }
-            const remaining = maxBytes - total;
-            if (remaining === 0)
-                break;
-            const retained = value.byteLength <= remaining ? value : value.subarray(0, remaining);
-            total += retained.byteLength;
-            chunks.push(decoder.decode(retained, { stream: true }));
-            if (retained.byteLength < value.byteLength)
-                break;
-        }
-    }
-    finally {
-        if (!complete)
-            await reader.cancel().catch(() => undefined);
-        reader.releaseLock();
-    }
-    chunks.push(decoder.decode());
-    return { text: chunks.join(""), complete };
+    const { bytes, complete } = await readBody(response, maxBytes, { expected });
+    return { text: new TextDecoder().decode(bytes), complete };
 }
 function requireComplete(body, source) {
     if (!body.complete) {
         throw new Error(`${source} response exceeds ${MAX_RESPONSE_BYTES} bytes`);
     }
     return body.text;
-}
-function redactSecrets(value, secrets) {
-    if (typeof value === "string")
-        return secrets.reduce((text, secret) => secret ? text.split(secret).join("[redacted]") : text, value);
-    if (Array.isArray(value))
-        return value.map(item => redactSecrets(item, secrets));
-    if (value && typeof value === "object")
-        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactSecrets(item, secrets)]));
-    return value;
 }
 async function fetchResponse(target, init, fetchImpl = fetchPublic) {
     return fetchImpl(target, {
@@ -1348,10 +1305,7 @@ function laneFailure(backend, outcome, failure, blockCause) {
     };
 }
 function compactFailure(error, secrets) {
-    let text = error instanceof Error ? error.message : String(error);
-    for (const secret of secrets)
-        text = text.replaceAll(secret, "[redacted]");
-    return text.replace(/\s+/g, " ").trim().slice(0, 240);
+    return redactSecrets(error instanceof Error ? error.message : String(error), secrets).replace(/\s+/g, " ").trim().slice(0, 240);
 }
 function exposureOrder(lanes) {
     const ordered = [];
@@ -1751,32 +1705,9 @@ async function sniffPdf(response) {
     return { response: new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }), pdf: length >= 5 && new TextDecoder().decode(prefix) === "%PDF-" };
 }
 async function readPdfBytes(response, signal) {
-    const reader = response.body?.getReader();
-    if (!reader)
+    if (!response.body)
         throw new Error("Empty PDF response");
-    const chunks = [];
-    let count = 0;
-    let complete = false;
-    try {
-        for (;;) {
-            signal?.throwIfAborted();
-            const { done, value } = await reader.read();
-            if (done) {
-                complete = true;
-                break;
-            }
-            count += value.byteLength;
-            if (count > MAX_PDF_BYTES)
-                throw new Error(`PDF response exceeds ${MAX_PDF_BYTES} bytes`);
-            chunks.push(value);
-        }
-    }
-    finally {
-        if (!complete)
-            await reader.cancel().catch(() => undefined);
-        reader.releaseLock();
-    }
-    return Buffer.concat(chunks, count);
+    return (await readBody(response, MAX_PDF_BYTES, { signal, tooLarge: () => new Error(`PDF response exceeds ${MAX_PDF_BYTES} bytes`) })).bytes;
 }
 /** Host-side page-text acquisition used only after a direct read failed; the caller never selects it. */
 async function fallbackRead(url, key, input, store, signal, endpoint = "https://api.exa.ai/contents", onSend) {

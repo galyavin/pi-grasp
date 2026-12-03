@@ -328,6 +328,62 @@ export function disposePublicResponse(response) {
     owner?.destroy();
     return owner !== undefined;
 }
+/** Replaces every nonempty secret with [redacted] in a string, or in the strings inside arrays and plain objects. */
+export function redactSecrets(value, secrets) {
+    if (typeof value === "string")
+        return secrets.reduce((text, secret) => secret ? text.split(secret).join("[redacted]") : text, value);
+    if (Array.isArray(value))
+        return value.map(item => redactSecrets(item, secrets));
+    if (value && typeof value === "object")
+        return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactSecrets(item, secrets)]));
+    return value;
+}
+/** Reads a response body up to `max` bytes. A body that did not end is disposed and cancelled; the reader is always released. */
+export async function readBody(response, max, limit = {}) {
+    const reader = response.body?.getReader();
+    if (!reader)
+        return { bytes: Buffer.alloc(0), complete: true };
+    const { signal, tooLarge, expected } = limit;
+    const chunks = [];
+    let total = 0, complete = false;
+    let cancellation;
+    const cancel = () => { cancellation ??= reader.cancel().catch(() => { }); };
+    signal?.addEventListener("abort", cancel, { once: true });
+    try {
+        for (;;) {
+            signal?.throwIfAborted();
+            if (expected !== undefined && total === expected) {
+                complete = true;
+                break;
+            }
+            const { done, value } = await reader.read();
+            signal?.throwIfAborted();
+            if (done) {
+                complete = true;
+                break;
+            }
+            if (total + value.byteLength > max) {
+                if (tooLarge)
+                    throw tooLarge();
+                chunks.push(value.subarray(0, max - total));
+                total = max;
+                break;
+            }
+            chunks.push(value);
+            total += value.byteLength;
+        }
+    }
+    finally {
+        signal?.removeEventListener("abort", cancel);
+        if (!complete) {
+            disposePublicResponse(response);
+            cancel();
+        }
+        await cancellation;
+        reader.releaseLock();
+    }
+    return { bytes: Buffer.concat(chunks, total), complete };
+}
 export class PublicConnectProxy {
     guard;
     server = createServer();

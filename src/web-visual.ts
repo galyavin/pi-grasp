@@ -1,34 +1,21 @@
 import { createHash } from "node:crypto";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { assertPublicUrlShape, disposePublicResponse, PublicWebClient } from "./public-web.js";
+import { assertPublicUrlShape, disposePublicResponse, PublicWebClient, readBody } from "./public-web.js";
 import { inspectImage, MAX_IMAGE_BYTES, type VisualAcquirer } from "./media.js";
 
 /** Cancel and join the acquired body's reader, including injected streams that ignore fetch's signal. */
 async function imageBytes(response: Response, signal: AbortSignal): Promise<Buffer> {
-	const reader = response.body?.getReader();
-	let cancellation: Promise<void> | undefined;
-	const cancel = () => {
-		disposePublicResponse(response);
-		cancellation ??= reader?.cancel().catch(() => undefined) ?? Promise.resolve();
-	};
-	signal.addEventListener("abort", cancel, { once: true });
 	try {
 		signal.throwIfAborted();
 		if (!response.ok) throw new Error(`Image request failed: HTTP ${response.status}`);
 		if (Number(response.headers.get("content-length")) > MAX_IMAGE_BYTES) throw new Error("image_byte_limit: at most 3000000 encoded bytes");
-		const parts: Buffer[] = []; let length = 0;
-		if (!reader) throw new Error("invalid_image: empty response");
-		for (;;) {
-			const next = await reader.read(); signal.throwIfAborted();
-			if (next.done) break;
-			length += next.value.byteLength;
-			if (length > MAX_IMAGE_BYTES) throw new Error("image_byte_limit: at most 3000000 encoded bytes");
-			parts.push(Buffer.from(next.value));
-		}
-		return Buffer.concat(parts, length);
-	} finally {
-		signal.removeEventListener("abort", cancel); cancel(); await cancellation; reader?.releaseLock();
+		if (!response.body) throw new Error("invalid_image: empty response");
+		return (await readBody(response, MAX_IMAGE_BYTES, { signal, tooLarge: () => new Error("image_byte_limit: at most 3000000 encoded bytes") })).bytes;
+	} catch (error) {
+		disposePublicResponse(response);
+		if (response.body && !response.body.locked) await response.body.cancel().catch(() => undefined);
+		throw error;
 	}
 }
 

@@ -34,6 +34,21 @@ export declare class PublicWebClient {
 /** Abort only a response created by the guarded client; injected test/native
  * responses remain untouched and their body is never inspected. */
 export declare function disposePublicResponse(response: Response): boolean;
+/** Replaces every nonempty secret with [redacted] in a string, or in the strings inside arrays and plain objects. */
+export declare function redactSecrets<T>(value: T, secrets: readonly string[]): T;
+export interface BodyLimit {
+    /** An abort cancels a pending read and throws the signal's reason. */
+    signal?: AbortSignal;
+    /** Over the cap, throw this; without it, keep the first `max` bytes and report complete=false. */
+    tooLarge?: () => Error;
+    /** A declared length: stop once this many bytes arrived, without waiting for the stream to end. */
+    expected?: number;
+}
+/** Reads a response body up to `max` bytes. A body that did not end is disposed and cancelled; the reader is always released. */
+export declare function readBody(response: Response, max: number, limit?: BodyLimit): Promise<{
+    bytes: Buffer;
+    complete: boolean;
+}>;
 export declare class PublicConnectProxy {
     private readonly guard;
     private readonly server;

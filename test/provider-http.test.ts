@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { afterEach, expect, test } from "vitest";
 import { PublicWebClient } from "../src/public-web.js";
 import { assertDirectTransport } from "../src/provider-http.js";
+import { redactSecrets } from "../src/public-web.js";
 const servers: Server[] = [];
 afterEach(async () => {
 	await Promise.all(
@@ -71,4 +72,10 @@ test("bound transport refuses ambient route or trust changes without echoing the
 	])
 		expect(() => assertDirectTransport(env)).toThrow(/Research transport/);
 	expect(() => assertDirectTransport({ NODE_USE_ENV_PROXY: "0" })).not.toThrow();
+});
+
+test("redactSecrets replaces every nonempty secret in nested strings and leaves other values", () => {
+	const value = { a: "k1 and k2", list: ["x k1", 3, null], nested: { b: "k2k2" }, flag: true };
+	expect(redactSecrets(value, ["k1", "k2"])).toEqual({ a: "[redacted] and [redacted]", list: ["x [redacted]", 3, null], nested: { b: "[redacted][redacted]" }, flag: true });
+	expect(redactSecrets("text", ["", "x"])).toBe("te[redacted]t");
 });

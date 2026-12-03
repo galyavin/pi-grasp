@@ -7,6 +7,7 @@ import {
 	PublicConnectionGuard,
 	PublicConnectProxy,
 	PublicWebClient,
+	readBody,
 } from "../src/public-web.js";
 
 const servers = new Set<Server>();
@@ -197,5 +198,56 @@ describe("public web connection guard", () => {
 		expect(proxy.hasLiveEffects()).toBe(false);
 		expect(targetConnections).toBe(0);
 		client.destroy();
+	});
+});
+
+describe("readBody", () => {
+	const chunks = (...parts: string[]) => {
+		let cancelled = false;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(controller) { const part = parts.shift(); if (part === undefined) controller.close(); else controller.enqueue(new TextEncoder().encode(part)); },
+			cancel() { cancelled = true; },
+		});
+		return { response: new Response(stream), cancelled: () => cancelled };
+	};
+
+	it("returns the whole body when it fits", async () => {
+		const { response, cancelled } = chunks("ab", "cd");
+		const body = await readBody(response, 4);
+		expect([body.bytes.toString(), body.complete, cancelled()]).toEqual(["abcd", true, false]);
+	});
+
+	it("throws the caller's error over the cap and cancels the body", async () => {
+		const { response, cancelled } = chunks("ab", "cde");
+		await expect(readBody(response, 4, { tooLarge: () => new Error("too big") })).rejects.toThrow("too big");
+		expect(cancelled()).toBe(true);
+		expect(response.body!.locked).toBe(false);
+	});
+
+	it("keeps exactly the first max bytes without a tooLarge error, reports incomplete and cancels", async () => {
+		const { response, cancelled } = chunks("ab", "cde", "f");
+		const body = await readBody(response, 3);
+		expect([body.bytes.toString(), body.complete, cancelled()]).toEqual(["abc", false, true]);
+	});
+
+	it("stops at the expected length without waiting for the stream to end", async () => {
+		const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new TextEncoder().encode("abc")); } });
+		const body = await readBody(new Response(stream), 10, { expected: 3 });
+		expect([body.bytes.toString(), body.complete]).toEqual(["abc", true]);
+	});
+
+	it("an abort wakes a stalled read and throws the signal's reason", async () => {
+		let cancelled = false;
+		const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(new TextEncoder().encode("a")); }, cancel() { cancelled = true; } });
+		const controller = new AbortController();
+		const reading = readBody(new Response(stream), 10, { signal: controller.signal });
+		setTimeout(() => controller.abort(new Error("stop")), 10);
+		await expect(reading).rejects.toThrow("stop");
+		expect(cancelled).toBe(true);
+	});
+
+	it("an empty body is complete and empty", async () => {
+		const body = await readBody(new Response(null), 10);
+		expect([body.bytes.length, body.complete]).toEqual([0, true]);
 	});
 });

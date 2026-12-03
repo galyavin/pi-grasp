@@ -1,7 +1,7 @@
 import { Acquisition, sourceText } from "./acquisition.js";
 import { declaredDate, FRESHNESS_DAYS, recordDocument, type SourceRecord } from "./source-records.js";
 import type { DocumentInput } from "./documents.js";
-import { disposePublicResponse } from "./public-web.js";
+import { disposePublicResponse, redactSecrets } from "./public-web.js";
 
 export interface XConfiguration { credential: () => string | undefined; fullArchive?: boolean }
 // Current official schema: author_id is an expansion, not a post.fields enum.
@@ -53,12 +53,11 @@ async function xRequest(path: string, params: Record<string, string>, key: strin
 		const response = await scope.fetch(u.href, { headers: { authorization: `Bearer ${key}`, accept: 'application/json' } }, true);
 		if (!response.ok) { if (!disposePublicResponse(response)) await response.body?.cancel(); throw new Error(`x_http_${response.status}: official API request failed`); }
 		const raw = await sourceText(response);
-		const redact = (value: any): any => typeof value === 'string' ? value.split(key).join('[redacted]') : Array.isArray(value) ? value.map(redact) : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, redact(item)])) : value;
-		try { return redact(JSON.parse(raw)); } catch { throw new Error('x_schema_changed: invalid JSON response'); }
+		try { return redactSecrets(JSON.parse(raw), [key]); } catch { throw new Error('x_schema_changed: invalid JSON response'); }
 	} catch (error) {
 		// This boundary knows the credential even before search registers it with
 		// call-wide redaction, and also protects exact-read transport failures.
-		throw new Error(error instanceof Error ? error.message.split(key).join('[redacted]') : 'x_api_unavailable: official API request failed');
+		throw new Error(error instanceof Error ? redactSecrets(error.message, [key]) : 'x_api_unavailable: official API request failed');
 	}
 }
 export async function searchX(query: string, limit: number, scope: Acquisition, config: XConfiguration, freshness?: 'day' | 'week' | 'month' | 'year', pages = 1) {

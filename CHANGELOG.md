@@ -3,6 +3,12 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.4]
+
+### Changed
+
+- Every response body (web pages, PDFs, search providers, sitemaps, images, GitHub, X and local embeddings) is now read by one size-capped reader, and every secret redaction goes through one function. Results and error messages are unchanged. Cancelling a read now also interrupts a download that is waiting for data, and a sitemap read that is cancelled midway fails instead of returning a partial file.
+
 ## [0.4.3]
 
 ### Changed

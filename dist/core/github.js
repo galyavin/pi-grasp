@@ -3,12 +3,12 @@ import { request as httpsRequest } from "node:https";
 import { rootCertificates } from "node:tls";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
-import { PublicAddressRefusal, PublicConnectionGuard, } from "./public-web.js";
+import { PublicAddressRefusal, PublicConnectionGuard, readBody, } from "./public-web.js";
 import { admittedPublicToken } from "./github-read.js";
 const CLOSED = { additionalProperties: false };
 const GITHUB_ORIGIN = "https://api.github.com";
 const GITHUB_API_VERSION = "2026-03-10";
-const GITHUB_USER_AGENT = "pi-grasp/0.4.3";
+const GITHUB_USER_AGENT = "pi-grasp/0.4.4";
 const GITHUB_ACCEPT = "application/vnd.github.text-match+json";
 const MAX_RESPONSE_BYTES = 4_000_000;
 const CALL_DEADLINE_MS = 20_000;
@@ -1145,25 +1145,8 @@ export class GitHubSearchRuntime {
         });
     }
     async responseText(response, signal) {
-        const reader = response.body?.getReader();
-        if (!reader)
-            return "";
-        const chunks = [];
-        let bytes = 0;
         try {
-            for (;;) {
-                if (signal.aborted)
-                    throw new RequestCancelled("request cancelled");
-                const part = await reader.read();
-                if (part.done)
-                    break;
-                bytes += part.value.byteLength;
-                if (bytes > MAX_RESPONSE_BYTES) {
-                    await reader.cancel().catch(() => undefined);
-                    throw new ResponseTooLarge("GitHub response exceeded the body ceiling");
-                }
-                chunks.push(part.value);
-            }
+            return (await readBody(response, MAX_RESPONSE_BYTES, { signal, tooLarge: () => new ResponseTooLarge("GitHub response exceeded the body ceiling") })).bytes.toString("utf8");
         }
         catch (error) {
             await cancelResponse(response);
@@ -1171,7 +1154,6 @@ export class GitHubSearchRuntime {
                 throw new RequestCancelled("request cancelled");
             throw error;
         }
-        return Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))).toString("utf8");
     }
 }
 export function createGitHubSearchRuntime(options = {}) {

@@ -8,7 +8,7 @@ import { declaredLinks } from "./declared-links.js";
 import type { DocumentInput, DocumentLink, ReadViewInput } from "./documents.js";
 import { MAX_PDF_BYTES, MAX_PDF_IMAGE_PAGES, type DocumentWorker } from "./document-worker.js";
 import { usageLogFor } from "./usage-log.js";
-import { assertPublicUrlShape, assertPublicProviderUrl, disposePublicResponse, wasNeverSent } from "./public-web.js";
+import { assertPublicUrlShape, assertPublicProviderUrl, disposePublicResponse, readBody, redactSecrets, wasNeverSent } from "./public-web.js";
 import type { RenderedAcquirer, RenderedAcquisition } from "./web-runtime.js";
 import { htmlObstacle, mainContent } from "./html-content.js";
 import type { PageMetadata } from "./page-metadata.js";
@@ -482,46 +482,16 @@ async function readBounded(
 	response: Response,
 	maxBytes = MAX_RESPONSE_BYTES,
 ): Promise<BoundedBody> {
-	const body = response.body;
-	if (!body) return { text: "", complete: true };
 	const rawLength = response.headers.get("content-length");
-	const declaredLength =
+	const expected =
 		!response.headers.has("content-encoding") &&
 		rawLength !== null &&
 		/^\d+$/.test(rawLength) &&
 		Number.isSafeInteger(Number(rawLength))
 			? Number(rawLength)
 			: undefined;
-	const reader = body.getReader();
-	const decoder = new TextDecoder();
-	const chunks: string[] = [];
-	let total = 0;
-	let complete = false;
-	try {
-		for (;;) {
-			if (declaredLength !== undefined && total === declaredLength) {
-				complete = true;
-				break;
-			}
-			const { done, value } = await reader.read();
-			if (done) {
-				complete = true;
-				break;
-			}
-			const remaining = maxBytes - total;
-			if (remaining === 0) break;
-			const retained =
-				value.byteLength <= remaining ? value : value.subarray(0, remaining);
-			total += retained.byteLength;
-			chunks.push(decoder.decode(retained, { stream: true }));
-			if (retained.byteLength < value.byteLength) break;
-		}
-	} finally {
-		if (!complete) await reader.cancel().catch(() => undefined);
-		reader.releaseLock();
-	}
-	chunks.push(decoder.decode());
-	return { text: chunks.join(""), complete };
+	const { bytes, complete } = await readBody(response, maxBytes, { expected });
+	return { text: new TextDecoder().decode(bytes), complete };
 }
 
 function requireComplete(body: BoundedBody, source: string): string {
@@ -532,13 +502,6 @@ function requireComplete(body: BoundedBody, source: string): string {
 }
 
 type FetchByUrl = (target: string, init?: RequestInit) => Promise<Response>;
-
-function redactSecrets<T>(value: T, secrets: readonly string[]): T {
- if (typeof value === "string") return secrets.reduce((text, secret) => secret ? text.split(secret).join("[redacted]") : text, value) as T;
- if (Array.isArray(value)) return value.map(item => redactSecrets(item, secrets)) as T;
- if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactSecrets(item, secrets)])) as T;
- return value;
-}
 
 async function fetchResponse(
 	target: string,
@@ -1607,9 +1570,7 @@ function laneFailure(
 }
 
 function compactFailure(error: unknown, secrets: string[]): string {
-	let text = error instanceof Error ? error.message : String(error);
-	for (const secret of secrets) text = text.replaceAll(secret, "[redacted]");
-	return text.replace(/\s+/g, " ").trim().slice(0, 240);
+	return redactSecrets(error instanceof Error ? error.message : String(error), secrets).replace(/\s+/g, " ").trim().slice(0, 240);
 }
 
 function exposureOrder(lanes: SettledLane[]): WebSearchResult[] {
@@ -2017,22 +1978,8 @@ async function sniffPdf(response: Response): Promise<{ response: Response; pdf: 
 }
 
 async function readPdfBytes(response: Response, signal?: AbortSignal): Promise<Uint8Array> {
-	const reader = response.body?.getReader();
-	if (!reader) throw new Error("Empty PDF response");
-	const chunks: Uint8Array[] = [];
-	let count = 0;
-	let complete = false;
-	try {
-		for (;;) {
-			signal?.throwIfAborted();
-			const { done, value } = await reader.read();
-			if (done) { complete = true; break; }
-			count += value.byteLength;
-			if (count > MAX_PDF_BYTES) throw new Error(`PDF response exceeds ${MAX_PDF_BYTES} bytes`);
-			chunks.push(value);
-		}
-	} finally { if (!complete) await reader.cancel().catch(() => undefined); reader.releaseLock(); }
-	return Buffer.concat(chunks, count);
+	if (!response.body) throw new Error("Empty PDF response");
+	return (await readBody(response, MAX_PDF_BYTES, { signal, tooLarge: () => new Error(`PDF response exceeds ${MAX_PDF_BYTES} bytes`) })).bytes;
 }
 
 /** Host-side page-text acquisition used only after a direct read failed; the caller never selects it. */

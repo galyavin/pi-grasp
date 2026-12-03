@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { fetchPublic, fetchProvider } from "./provider-http.js";
-import { disposePublicResponse, wasNeverSent } from "./public-web.js";
+import { disposePublicResponse, readBody, wasNeverSent } from "./public-web.js";
 
 /** Browser-like user agent for public page and Reddit requests. */
 export const BROWSER_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36";
@@ -59,17 +59,5 @@ export class Acquisition {
 }
 
 export async function sourceText(response: Response, maximum = 4_000_000): Promise<string> {
-	const reader = response.body?.getReader();
-	if (!reader) return "";
-	const chunks: Uint8Array[] = []; let bytes = 0;
-	try {
-		for (;;) {
-			const part = await reader.read(); if (part.done) break;
-			bytes += part.value.length;
-			if (bytes > maximum) throw new Error("source_truncated: acquisition exceeds byte limit");
-			chunks.push(part.value);
-		}
-		return Buffer.concat(chunks).toString("utf8");
-	} catch (error) { if (!disposePublicResponse(response)) await reader.cancel().catch(() => {}); throw error; }
-	finally { reader.releaseLock(); }
+	return (await readBody(response, maximum, { tooLarge: () => new Error("source_truncated: acquisition exceeds byte limit") })).bytes.toString("utf8");
 }
