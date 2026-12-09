@@ -18,7 +18,7 @@ const result = (context, name) => context.messages.filter(message => message.rol
 const data = (context, name) => JSON.parse(result(context, name).content.find(block => block.type === "text").text);
 
 async function fixture(t, options = {}) {
- const root = await mkdtemp(join(tmpdir(), "pi-research-loading-"));
+ const root = await mkdtemp(join(tmpdir(), "pi-grasp-loading-"));
  const agentDir = join(root, "agent"); await mkdir(agentDir);
  const file = join(root, "evidence.txt"); await writeFile(file, "The amber experiment used exactly 37 samples. Qualification: this was a pilot study.");
  const owners = [], sessions = [], frames = []; let replies = [];
