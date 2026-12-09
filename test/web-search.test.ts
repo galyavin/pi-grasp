@@ -146,7 +146,7 @@ describe("web_search contract", () => {
 		stub(healthy);
 		const search = tool(allOptions);
 		await expect(run(search, {})).rejects.toThrow("Supply query or queries");
-		await expect(run(search, { query: "q", queries: ["r", "s", "t"] })).rejects.toThrow("Supply 1 to 3 unique nonempty queries");
+		await expect(run(search, { query: "q", queries: ["r", "s", "t"] })).rejects.toThrow("Supply 1 to 3 unique nonempty queries in total, counting query with queries");
 		await expect(run(search, { query: "q", discussions: { platform: "x" } })).rejects.toThrow("X discussions are unavailable here");
 		await expect(run(search, { query: "q", discussions: { platform: "reddit", type: "stories" } })).rejects.toThrow("Invalid discussions type");
 		await expect(run(search, { query: "q", discussions: { platform: "hn", subreddit: "rust" } })).rejects.toThrow("Invalid subreddit name");

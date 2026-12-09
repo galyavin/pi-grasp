@@ -2,10 +2,10 @@
   "schema": "pi-grasp/core-provenance/v1",
   "compiler": "typescript@5.9.3",
   "modules": {
-    "src/web.ts": "0fa21b7f7445e3634530ffdd38340bc0a83e028aa648ce7ed1b567bb0e1746f2",
+    "src/web.ts": "03012641bb75b57f2a698e777a5abe4fe2e3a9df1eaa64748173a1f12956a749",
     "src/public-web.ts": "60380f164a8f79677f70cb3efb9d9f1e824da8845499a5d41a140e39356412ed",
     "src/web-runtime.ts": "e22c6a5c057e88b726c111c84c66f7d00feafdf9f1e4b04cb487d5fa6797bb60",
-    "src/github.ts": "3cc629c307f2e956933083bfa77c396814bcf1f5bc9c4b07de48dd7b7f764bfa",
+    "src/github.ts": "1659db789063e3d805034a99508144791e520e2af9e5cc21e6b8f9dda250034f",
     "src/documents.ts": "1c51677510f326ee43de2a52269aa67d668bb3abb966e41fbbefcc9f24715bcf",
     "src/document-worker.ts": "060204f230788cb02a6145f74e58c8fc17ebb1c1a17a14d24c325f97bb66dcf2",
     "src/web-crawl.ts": "7d7388e6c4d82d8d9a8ee79534223aa2791c348c76339272e1d11b02baec8709",
@@ -99,13 +99,13 @@
     "runtime-fixtures/scanned.pdf": "db943e9304c76d5d97bb9c403c4c2faeefe5109d814b3a1fd4044d141da3317d"
   },
   "artifacts": {
-    "dist/core/web.js": "794bb32390fd9e9f8acfbb5bec0f8666268307af34ef9ff68c721727227b0cf0",
+    "dist/core/web.js": "15f1aa7cbd238896ff1e9120ac92cb599e034f405e598fe2bfcb5be5c17ca80d",
     "dist/core/web.d.ts": "7344c2fe044d8a68cc664159cd56064974a54fc24b6283e8293be4f07e9a5613",
     "dist/core/public-web.js": "5942200dbc854713e6e454a41abb9d4f661f25bffb8fb8c5f1e236ccd8af68a3",
     "dist/core/public-web.d.ts": "0f980f1568909433b10916655ee1afa5b714619bb0454e5aab495fc63373d44e",
     "dist/core/web-runtime.js": "682dc50b541c3821db5e38fbe44d94a35444c601d48044aa6f401132f962ed98",
     "dist/core/web-runtime.d.ts": "9853db13446df9cb21e8785551bcb18895ac355071c8390a375fcab0112cd5b4",
-    "dist/core/github.js": "d5ec5fb6c66657e21137e1f26714a76ded5616a16aefb03a4561197cf73b2152",
+    "dist/core/github.js": "aa70182bdc9401e0ced9a523a8e759e429619633074f4b83d04b442fdd3f8b83",
     "dist/core/github.d.ts": "9f601a78a050d20f148958b2f477b05d8d2a6a62ec22b0277349faaf2cd9c647",
     "dist/core/documents.js": "7245af5efc3d0526f5903f4341f9fea788612aa50b89f725dfdcc2ce36416969",
     "dist/core/documents.d.ts": "8a3d469fb881ae41ea55445def7026c753117f17ccb1ec07e05b0b031cf77db4",

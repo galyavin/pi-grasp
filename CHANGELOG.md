@@ -3,6 +3,12 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.7]
+
+### Changed
+
+- `web_search` says that `query` counts toward the limit of 3 when a call sends `query` plus 3 `queries` (4 in total). The old message, "Supply 1 to 3 unique nonempty queries", did not say so; a real session sent 4 and had to guess why it failed.
+
 ## [0.4.6]
 
 ### Changed
