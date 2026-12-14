@@ -1767,12 +1767,12 @@ export function createWebReadTool(renderer, fetchImpl, store = new DocumentStore
     return defineTool({
         name: "web_read",
         label: "Read a web page",
-        description: "Read a public page, PDF, GitHub file/issue/PR, Reddit/HN thread, or host-granted X post. Supply exactly one of url (new acquisition), document_id (saved snapshot), cursor (continuation), or source_id (retained document). Select text with focus, find_text, find, offsets or GitHub lines; continue with next_cursor alone. Use render=\"always\" for missing static content; explicit PDF pages support images/OCR. Reads may omit qualifications and do not establish freshness or completeness. web_crawl discovers links.",
+        description: "Read a public page, PDF, GitHub file/issue/PR, Reddit/HN thread, or host-granted X post. Choose url (new acquisition), document_id (saved snapshot), cursor (continuation), or source_id (retained document). Select text with focus, find_text, find, offsets or GitHub lines; continue with next_cursor alone. remaining_chars counts only the selected range. Use render=\"always\" for missing static content; explicit PDF pages support images/OCR. Reads may omit qualifications and do not establish freshness or completeness. web_crawl discovers links.",
         parameters: READ_PARAMETERS,
         execute: async (toolCallId, input, signal, _onUpdate, context) => {
             signal?.throwIfAborted();
             const result = (details) => ({ content: [{ type: "text", text: JSON.stringify(details) }], details });
-            if ([input.url, input.document_id, input.cursor, input.source_id].filter((value) => value !== undefined).length !== 1)
+            if ([input.url, input.cursor ?? input.document_id, input.source_id].filter((value) => value !== undefined).length !== 1)
                 throw new Error("Supply exactly one of url, document_id, cursor, or source_id");
             if (input.source_id) {
                 if (!library)
@@ -1793,10 +1793,11 @@ export function createWebReadTool(renderer, fetchImpl, store = new DocumentStore
                 throw new Error('ocr="always" requires a fresh direct URL read and explicit PDF pages; cannot combine with content_mode or render=always');
             if (input.include_images && (!input.url || input.render === "always" || !input.pages?.length || input.pages.length > MAX_PDF_IMAGE_PAGES))
                 throw new Error("include_images requires a fresh direct URL read and 1–3 explicit PDF pages");
-            if (input.cursor) {
-                if (Object.keys(input).some((key) => key !== "cursor"))
-                    throw new Error("Supply cursor alone; it binds the snapshot, selection, and budget");
-                return result(store.resume(input.cursor));
+            if (input.cursor !== undefined) {
+                if (Object.keys(input).some(key => !["cursor", "document_id", "max_chars"].includes(key))) {
+                    throw new Error("Supply cursor alone. It preserves the snapshot, selection and budget.");
+                }
+                return result(store.resume(input.cursor, input));
             }
             if (input.document_id) {
                 if (input.render || input.pages || input.content_mode)

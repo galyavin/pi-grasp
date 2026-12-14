@@ -58,7 +58,11 @@ Retained `hn_index` bodies use the same HTML quote/link/code preparation as nati
 {"url":"https://example.com/guide","max_chars":5000}
 ```
 
-Supply exactly one of `url`, `document_id`, `cursor` or `source_id`. URL reads acquire anew; session IDs navigate captured text. Pass `next_cursor` as `{"cursor":"<next_cursor>"}` **alone** to continue the same selection and budget. The retained-source route requires `source_id`, accepts native anchors and returns `next_anchor`; selected pages, prepared OCR, inventory and images also work locally. Use [document_read](#reusable-papers-and-books) for unified native/structured anchors and ready-to-use `next_read` calls. `render`, `ocr` and `content_mode` require a URL.
+Choose `url`, `document_id`, `cursor` or `source_id`. URL reads acquire anew; session IDs navigate captured text. Pass `next_cursor` as `{"cursor":"<next_cursor>"}` **alone** to continue the same selection and budget. Repeating `document_id` or `max_chars` is accepted only if each matches the saved read.
+
+For unfinished sequential reads, `remaining_chars` counts UTF-16 units after this page within the selected snapshot range. Excerpt searches and pages with skipped blocks omit the count. Check `omitted_spans` and source warnings separately. Finishing the range does not establish that the whole source was read.
+
+The retained-source route requires `source_id`, accepts native anchors and returns `next_anchor`; selected pages, prepared OCR, inventory and images also work locally. Use [document_read](#reusable-papers-and-books) for unified native/structured anchors and ready-to-use `next_read` calls. `render`, `ocr` and `content_mode` require a URL.
 
 | URL/session snapshot selection; choose one mode | Meaning |
 | --- | --- |

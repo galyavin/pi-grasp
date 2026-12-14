@@ -3,6 +3,13 @@
 All notable changes to pi-grasp. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.4.8]
+
+### Fixed
+
+- `web_read` accepts a repeated `document_id` or `max_chars` that matches the continuation cursor. Conflicting values still fail.
+- Unfinished sequential reads show `remaining_chars` before the text so readers can see how much of the selected range is left. Excerpts and pages with skipped blocks omit this count.
+
 ## [0.4.7]
 
 ### Changed

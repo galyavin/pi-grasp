@@ -40,15 +40,13 @@ export function presentReadMetadata(metadata: Record<string, unknown>, continuat
 
 /** Crawl fallback removes previews, while preserving all source identity and diagnostics. */
 export function omitReadBody(response: Record<string, unknown>): Record<string, unknown> {
+	// Keep source hashes, dates and warnings when the crawl omits the body.
 	const {
 		text: _text, spans: _spans, line_spans: _lines, outline: _outline,
 		offset: _offset, chars: _chars, total_chars: _total, total_lines: _totalLines, link_count: _links,
-		next_cursor: _cursor, next_offset: _next, truncated: _truncated, format: _format,
+		remaining_chars: _remaining, next_cursor: _cursor, next_offset: _next, truncated: _truncated, format: _format,
 		find: _find, find_text: _literal, case_sensitive: _case, focus: _focus, matches: _matches,
 		selected_matches: _selected, selection_limit: _limit, selection_truncated: _limited, selection: _selection,
-		// These optional presentation facts expand through metadata="full".
-		// acquisition already owns the derived rendered flag; source hashes,
-		// provider dates, warnings and all adverse statuses stay in the row.
 		content_type: _type, rendered: _rendered, acquired_at: _time, metadata_omitted: _metadata,
 		...result
 	} = response;

@@ -90,6 +90,9 @@ export declare class DocumentStore {
     };
     metadata(id: string): Record<string, unknown>;
     read(id: string, input?: ReadViewInput): Record<string, unknown>;
-    resume(cursor: string): Record<string, unknown>;
+    resume(cursor: string, repeated?: {
+        document_id?: string;
+        max_chars?: number;
+    }): Record<string, unknown>;
     private window;
 }

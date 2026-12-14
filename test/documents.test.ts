@@ -39,6 +39,36 @@ describe("session document navigation", () => {
 		expect(fresh.document_id).not.toBe(first.document_id);
 		expect(fresh.text).toBe("changed");
 	});
+	it("accepts only matching repeated cursor arguments and resumes the same snapshot", async () => {
+		const fetcher = vi.fn(async () => new Response("x".repeat(124212), { headers: { "content-type": "text/plain" } }));
+		const tool = createWebReadTool(undefined, fetcher);
+		const first = await invoke(tool, { url: "https://example.com", max_chars: 60000 });
+		const cursor = first.next_cursor, document_id = first.document_id;
+		const next = await invoke(tool, { cursor });
+		for (const extras of [{ document_id, max_chars: 60000 }, { max_chars: 60000 }, { document_id }]) {
+			expect(await invoke(tool, { cursor, ...extras })).toEqual(next);
+		}
+		for (const extras of [{ document_id: "other" }, { max_chars: 500 }, { offset: 0 }]) {
+			await expect(invoke(tool, { cursor, ...extras })).rejects.toThrow("cursor alone");
+		}
+		await expect(invoke(tool, { cursor, url: "https://example.com" })).rejects.toThrow("exactly one");
+		await expect(invoke(tool, { cursor: cursor + "x", document_id })).rejects.toThrow("invalid_cursor");
+		expect(fetcher).toHaveBeenCalledTimes(1);
+	});
+	it("reports only the remaining sequential range before the body", () => {
+		const store = new DocumentStore();
+		const id = store.put({ text: "x".repeat(124212), metadata: { source_truncated: true } });
+		const first = store.read(id, { max_chars: 60000 });
+		expect(first.remaining_chars).toBe(64212);
+		expect(Object.keys(first).indexOf("remaining_chars")).toBeLessThan(Object.keys(first).indexOf("text"));
+		const next = store.resume(String(first.next_cursor));
+		expect(next).toMatchObject({ remaining_chars: 4212, source_truncated: true });
+		expect(store.resume(String(next.next_cursor))).not.toHaveProperty("remaining_chars");
+		expect(store.read(id, { offset: 100, end_offset: 800, max_chars: 500 }).remaining_chars).toBe(200);
+		const selected = store.read(id, { find_text: "xxx", max_chars: 500 });
+		expect(selected.truncated).toBe(true);
+		expect(selected).not.toHaveProperty("remaining_chars");
+	});
 	it("expires evicted documents without expiring cursors merely because another view was selected", () => {
 		const store = new DocumentStore({ documents: 1, bytes: 10000 });
 		const id = store.put({ text: "x".repeat(1000), metadata: {} });
@@ -67,11 +97,13 @@ describe("session document navigation", () => {
 	it("does not split oversized code, and source expansion retrieves the complete block", () => {
 		const store = new DocumentStore();
 		const code = "```\n" + "x\n".repeat(350) + "```\n";
-		const text = "# Demo\n\n" + code + "\nAfter.";
+		const text = "# Demo\n\n" + code + "\nAfter.".repeat(120);
 		const id = store.put({ text, metadata: {} });
 		let page = store.read(id, { max_chars: 500 });
 		expect(page.text).not.toContain("```");
 		page = store.resume(String(page.next_cursor));
+		expect(page.truncated).toBe(true);
+		expect(page).not.toHaveProperty("remaining_chars");
 		expect(page.omitted_spans).toEqual([expect.objectContaining({ reason: "atomic_span_exceeds_budget", start: 8, required_chars: code.length })]);
 		const expanded = store.read(id, { offset: 12, end_offset: 15, max_chars: 1000 });
 		expect(expanded.text).toBe(code);

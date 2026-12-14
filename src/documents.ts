@@ -536,14 +536,19 @@ export class DocumentStore {
 		const selection = selectionInput(input), view = select(doc, selection);
 		return this.window(doc, selection, view, 0, view.ranges[0]?.start ?? 0);
 	}
-	resume(cursor: string): Record<string, unknown> {
+	resume(cursor: string, repeated: { document_id?: string; max_chars?: number } = {}): Record<string, unknown> {
 		if (cursor.length > 8192) throw new Error("invalid_cursor");
 		const [body, signature, extra] = cursor.split(".");
 		const expected = createHmac("sha256", this.secret).update(body ?? "").digest("base64url");
 		if (!body || !signature || extra !== undefined || signature.length !== expected.length || !timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) throw new Error("invalid_cursor");
 		const [id, selection, range, offset] = JSON.parse(Buffer.from(body, "base64url").toString()) as [string, ReadViewInput, number, number];
 		const doc = this.get(id);
-		return this.window(doc, selection, select(doc, selection), range, offset);
+		const view = select(doc, selection);
+		if ((repeated.document_id !== undefined && repeated.document_id !== id) ||
+			(repeated.max_chars !== undefined && repeated.max_chars !== view.budget)) {
+			throw new Error("Supply cursor alone. The repeated document_id or max_chars conflicts with the saved read.");
+		}
+		return this.window(doc, selection, view, range, offset);
 	}
 	private window(doc: Snapshot, selection: ReadViewInput, view: View, index: number, offset: number): Record<string, unknown> {
 		const continuation = index > 0 || offset !== (view.ranges[0]?.start ?? 0);
@@ -628,7 +633,10 @@ export class DocumentStore {
 			...(doc.metadata.target_id ? { target_selected: attribution?.some(record => record.role === "target") ?? false } : {}),
 			...(attribution ? { attribution } : {}),
 			...(doc.metadata.full_document_id ? { full_document_available: this.has(String(doc.metadata.full_document_id)) } : {}),
-			total_chars: doc.text.length, offset: spans[0]?.start ?? offset, chars: text.length, text, spans,
+			total_chars: doc.text.length, offset: spans[0]?.start ?? offset, chars: text.length,
+			...(truncated && !view.find && !view.find_text && !view.focus && !omitted.length
+				? { remaining_chars: view.ranges[index]!.end - offset } : {}),
+			text, spans,
 			...(doc.lineStarts ? { format: "literal", total_lines: doc.lineStarts.length, line_spans: spans.map((span) => ({ start_line: lineAt(span.start), end_line: lineAt(span.end - 1), source_start: span.start, source_end: span.end, output_start: span.output_start, output_end: span.output_end })) } : {}),
 			truncated, ...(cursor ? { next_cursor: cursor, ...(!view.find && !view.focus && !view.find_text ? { next_offset: offset } : {}) } : {}),
 			...(view.find ? { find: view.find, matches: view.matches } : {}),
